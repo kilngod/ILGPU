@@ -149,7 +149,8 @@ public record class ROCmAcceleratorCapabilities : AcceleratorCapabilities
                 SupportsWave32 = true,
                 SupportsWave64 = false,
                 Float16 = true,
-                Float64 = false,
+                // gfx1201 supports ordinary FP64 arithmetic independently of WMMA.
+                Float64 = gfxNum == 0x1201,
                 BFloat16 = false,
                 FP8 = false,
                 FP4 = false,
