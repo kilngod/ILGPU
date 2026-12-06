@@ -1019,7 +1019,8 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
     {
         var source = Emit(cast.Source);
         var inner = Parenthesize(source, Prec.Unary);
-        return new Emitted($"(nint){inner}", Prec.Unary);
+        var addressType = context.LanguageConfig.NativeAddressIntegerType;
+        return new Emitted($"({addressType}){inner}", Prec.Unary);
     }
 
     #endregion
