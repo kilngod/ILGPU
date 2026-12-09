@@ -129,7 +129,8 @@ public record class ROCmAcceleratorCapabilities : AcceleratorCapabilities
                 SupportsWave64 = false,
                 Float16 = true,
                 Float64 = false,
-                BFloat16 = false,
+                // gfx1100 (RDNA3) supports BF16 matrix operations.
+                BFloat16 = gfxNum == 0x1100,
                 FP8 = false,
                 FP4 = false,
                 CDNAMatrixCores = false,
