@@ -274,6 +274,8 @@
                     Description="Group-wide exclusive prefix scan." />
             </Property>
         </Value>
+        <Value Type="WmmaBf16F32Wave32" Implementation="WmmaBf16F32Wave32"
+            Description="Convergent BF16 wave32 matrix multiply and FP32 accumulation." />
         <Value Type="WarpRadixSort" Implementation="WarpRadixSort"
             Description="Warp-wide radix sort." />
         <Value Type="GroupRadixSort" Implementation="GroupRadixSort"

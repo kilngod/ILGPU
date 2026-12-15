@@ -742,3 +742,32 @@ sealed partial class GroupRadixSort : ThreadValue
     protected override string ToArgString() =>
         $"{Variable}, default={DefaultValue}, extract={ExtractRadixBitsMethod}";
 }
+
+/// <summary>A convergent BF16 wave32 matrix multiply with an FP32 accumulator.</summary>
+sealed partial class WmmaBf16F32Wave32 : ThreadValue
+{
+    public WmmaBf16F32Wave32(
+        in BasicBlockValueInitializer initializer,
+        Value a,
+        Value b,
+        Value accumulator)
+        : base(initializer, accumulator.Type) =>
+        Seal(a, b, accumulator);
+
+    public Value A => Variable;
+
+    public Value B => GetValue<Value>(1);
+
+    public Value Accumulator => GetValue<Value>(2);
+
+    public override Value? Rewrite<TRewriter>(in TRewriter rewriter) =>
+        rewriter.Builder.CreateWmmaBf16F32Wave32(
+            Location,
+            rewriter.Rewrite(A),
+            rewriter.Rewrite(B),
+            rewriter.Rewrite(Accumulator));
+
+    protected override string ToPrefixString() => "wmma_bf16_f32_wave32";
+
+    protected override string ToArgString() => $"{A}, {B}, {Accumulator}";
+}

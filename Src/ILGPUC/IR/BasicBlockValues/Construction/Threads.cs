@@ -480,4 +480,39 @@ partial class BasicBlockBuilder
             defaultValue,
             extractRadixBitsMethod));
     }
+    /// <summary>Creates the gfx1100 wave32 BF16 WMMA operation.</summary>
+    public Value? CreateWmmaBf16F32Wave32(
+        Location location,
+        Value? a,
+        Value? b,
+        Value? accumulator)
+    {
+        if (a is null || b is null || accumulator is null)
+            return null;
+
+        if (!IsFragment(a.Type, 16, BasicValueType.Int16) ||
+            !IsFragment(b.Type, 16, BasicValueType.Int16) ||
+            !IsFragment(accumulator.Type, 8, BasicValueType.Float32))
+        {
+            throw new System.ArgumentException(
+                "BF16 WMMA requires two 16-slot Int16 fragments and an 8-slot FP32 accumulator.");
+        }
+
+        return Append(new WmmaBf16F32Wave32(
+            GetInitializer(location), a, b, accumulator));
+    }
+
+    private static bool IsFragment(TypeValue type, int count, BasicValueType slotType)
+    {
+        if (type is not StructureType structure || structure.NumFields != count)
+            return false;
+
+        foreach (var field in structure.Fields)
+        {
+            if (field.BasicValueType != slotType)
+                return false;
+        }
+
+        return true;
+    }
 }

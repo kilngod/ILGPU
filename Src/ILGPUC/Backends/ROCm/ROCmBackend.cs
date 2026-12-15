@@ -42,7 +42,7 @@ sealed class ROCmBackend(string arch) :
     /// Returns the underlying language configuration.
     /// </summary>
     public override LanguageConfiguration LanguageConfiguration { get; } =
-        new ROCmLanguageConfiguration();
+        new ROCmLanguageConfiguration(arch);
 
     /// <inheritdoc/>
     public override LauncherEmitter CreateLauncherEmitter() =>

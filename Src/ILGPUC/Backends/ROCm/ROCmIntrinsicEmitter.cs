@@ -14,7 +14,9 @@
 using ILGPUC.IR;
 using ILGPUC.IR.BasicBlockValues;
 using ILGPUC.IR.PureValues;
+using ILGPUC.IR.ModuleValues;
 using System;
+using System.Linq;
 
 namespace ILGPUC.Backends.ROCm;
 
@@ -22,8 +24,32 @@ namespace ILGPUC.Backends.ROCm;
 /// Intrinsic emitter for AMD HIP (Heterogeneous-Compute Interface for Portability).
 /// HIP is CUDA-compatible with minor keyword differences. Most intrinsics are identical to CUDA.
 /// </summary>
-sealed class ROCmIntrinsicEmitter : IntrinsicEmitter
+sealed class ROCmIntrinsicEmitter(string architecture) : IntrinsicEmitter
 {
+    public override string EmitWmmaBf16F32Wave32(
+        string inputType, string accumulatorType, string a, string b, string accumulator)
+    {
+        if (!string.Equals(architecture.Split(':')[0], "gfx1100",
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return base.EmitWmmaBf16F32Wave32(inputType, accumulatorType, a, b, accumulator);
+        }
+
+        static string Slots(string fragment, int count) => string.Join(", ",
+            Enumerable.Range(0, count).Select(i => $"{fragment}.{StructureType.GetFieldName(i)}"));
+
+        var result = string.Join(", ", Enumerable.Range(0, 8).Select(i => $"d[{i}]"));
+        return
+            $"([]({inputType} a, {inputType} b, {accumulatorType} c) {{ " +
+            "using Bf16 = short [[clang::ext_vector_type(16)]]; " +
+            "using Fp32 = float [[clang::ext_vector_type(8)]]; " +
+            $"Bf16 av{{{Slots("a", 16)}}}, bv{{{Slots("b", 16)}}}; " +
+            $"Fp32 cv{{{Slots("c", 8)}}}; " +
+            "Fp32 d = __builtin_amdgcn_wmma_f32_16x16x16_bf16_w32(av, bv, cv); " +
+            $"return {accumulatorType}{{{result}}}; }})({a}, {b}, {accumulator})";
+    }
+
+
     #region Mathematical Operations
 
     /// <inheritdoc/>
