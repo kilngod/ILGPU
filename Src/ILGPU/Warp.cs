@@ -98,6 +98,21 @@ public static partial class Warp
     public static void Barrier() => throw new InvalidKernelOperationException();
 
     /// <summary>
+    /// Executes a convergent gfx1100 wave32 16x16x16 BF16 matrix multiply and
+    /// accumulates into FP32. Every lane must participate in the same call.
+    /// </summary>
+    /// <param name="a">Sixteen raw BF16 values in the lane's A fragment.</param>
+    /// <param name="b">Sixteen raw BF16 values in the lane's B fragment.</param>
+    /// <param name="c">Eight FP32 accumulator values for the lane.</param>
+    /// <returns>The updated lane accumulator.</returns>
+    [WarpIntrinsic]
+    public static WmmaFp32Fragment WmmaBf16F32Wave32(
+        WmmaBf16Fragment a,
+        WmmaBf16Fragment b,
+        WmmaFp32Fragment c) =>
+        throw new InvalidKernelOperationException();
+
+    /// <summary>
     /// Executes a thread barrier and returns the number of lanes for which
     /// the predicate evaluated to true.
     /// </summary>
@@ -334,3 +349,65 @@ public static partial class Warp
 
     #endregion
 }
+
+#pragma warning disable CA1051 // Fragment slots are part of the device ABI.
+
+/// <summary>A wave32 WMMA input fragment containing raw BF16 storage bits.</summary>
+public struct WmmaBf16Fragment
+{
+    /// <summary>Fragment slot 0.</summary>
+    public short Slot0;
+    /// <summary>Fragment slot 1.</summary>
+    public short Slot1;
+    /// <summary>Fragment slot 2.</summary>
+    public short Slot2;
+    /// <summary>Fragment slot 3.</summary>
+    public short Slot3;
+    /// <summary>Fragment slot 4.</summary>
+    public short Slot4;
+    /// <summary>Fragment slot 5.</summary>
+    public short Slot5;
+    /// <summary>Fragment slot 6.</summary>
+    public short Slot6;
+    /// <summary>Fragment slot 7.</summary>
+    public short Slot7;
+    /// <summary>Fragment slot 8.</summary>
+    public short Slot8;
+    /// <summary>Fragment slot 9.</summary>
+    public short Slot9;
+    /// <summary>Fragment slot 10.</summary>
+    public short Slot10;
+    /// <summary>Fragment slot 11.</summary>
+    public short Slot11;
+    /// <summary>Fragment slot 12.</summary>
+    public short Slot12;
+    /// <summary>Fragment slot 13.</summary>
+    public short Slot13;
+    /// <summary>Fragment slot 14.</summary>
+    public short Slot14;
+    /// <summary>Fragment slot 15.</summary>
+    public short Slot15;
+}
+
+/// <summary>A wave32 WMMA FP32 accumulator fragment.</summary>
+public struct WmmaFp32Fragment
+{
+    /// <summary>Fragment slot 0.</summary>
+    public float Slot0;
+    /// <summary>Fragment slot 1.</summary>
+    public float Slot1;
+    /// <summary>Fragment slot 2.</summary>
+    public float Slot2;
+    /// <summary>Fragment slot 3.</summary>
+    public float Slot3;
+    /// <summary>Fragment slot 4.</summary>
+    public float Slot4;
+    /// <summary>Fragment slot 5.</summary>
+    public float Slot5;
+    /// <summary>Fragment slot 6.</summary>
+    public float Slot6;
+    /// <summary>Fragment slot 7.</summary>
+    public float Slot7;
+}
+
+#pragma warning restore CA1051

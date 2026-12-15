@@ -35,7 +35,7 @@ namespace ILGPUC.Backends.ROCm;
 /// - Different runtime API (hipMalloc vs cudaMalloc, etc.) but kernel code is nearly
 /// identical
 /// </remarks>
-sealed class ROCmLanguageConfiguration : CudaLanguageConfiguration
+sealed class ROCmLanguageConfiguration(string architecture) : CudaLanguageConfiguration
 {
     /// <inheritdoc/>
     public override bool LoadFieldAddressUsesByteOffsets => true;
@@ -90,7 +90,7 @@ sealed class ROCmLanguageConfiguration : CudaLanguageConfiguration
     /// maintaining CUDA compatibility for all other intrinsics.
     /// </remarks>
     public override IntrinsicEmitter CreateIntrinsicEmitter() =>
-        new ROCmIntrinsicEmitter();
+        new ROCmIntrinsicEmitter(architecture);
 
     /// <inheritdoc/>
     /// <remarks>HIP exposes block index built-ins as

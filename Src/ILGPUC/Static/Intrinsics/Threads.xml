@@ -37,6 +37,7 @@
     </Type>
     <Type Name="Warp">
         <Generators Target="Frontend.Intrinsic.Intrinsics">
+            <Generator Name="WmmaBf16F32Wave32" Target="Warp_WmmaBf16F32Wave32" NumArguments="3" />
             <Generator Name="Barrier" Target="Warp_Barrier" />
             <Generator Name="BarrierAnd" Target="Warp_BarrierAnd" />
             <Generator Name="BarrierOr" Target="Warp_BarrierOr" />

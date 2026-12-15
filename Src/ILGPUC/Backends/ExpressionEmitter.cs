@@ -247,6 +247,14 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
             GenericAtomic atomic => EmitAtomicOperation(atomic),
             AtomicCAS cas => EmitAtomicCAS(cas),
             Shuffle shuffle => EmitShuffle(shuffle),
+            WmmaBf16F32Wave32 wmma => new Emitted(
+                IntrinsicEmitter.EmitWmmaBf16F32Wave32(
+                    typeEmitter.GetTypeName(wmma.A.Type),
+                    typeEmitter.GetTypeName(wmma.Type),
+                    Emit(wmma.A).Text,
+                    Emit(wmma.B).Text,
+                    Emit(wmma.Accumulator).Text),
+                Prec.Postfix),
             Broadcast broadcast => EmitBroadcast(broadcast),
             WarpReduce reduce => EmitWarpReduce(reduce),
             WarpScan scan => EmitWarpScan(scan),
