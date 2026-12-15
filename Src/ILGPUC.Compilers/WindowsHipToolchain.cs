@@ -22,8 +22,7 @@ internal static class WindowsHipToolchain
 {
     private const string VsWhereRelativePath =
         "Microsoft Visual Studio\\Installer\\vswhere.exe";
-    private const string V143VersionFile =
-        "VC\\Auxiliary\\Build\\Microsoft.VCToolsVersion.v143.default.txt";
+    private const string MsvcToolsRelativePath = "VC\\Tools\\MSVC";
     private const string VcVarsRelativePath =
         "VC\\Auxiliary\\Build\\vcvars64.bat";
     private const string VcToolsComponent =
@@ -139,16 +138,23 @@ internal static class WindowsHipToolchain
         foreach (var installation in output.Split(
             ['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
-            var versionFile = Path.Combine(installation, V143VersionFile);
             var vcvars = Path.Combine(installation, VcVarsRelativePath);
-            if (!File.Exists(versionFile) || !File.Exists(vcvars))
+            var toolsPath = Path.Combine(installation, MsvcToolsRelativePath);
+            if (!Directory.Exists(toolsPath) || !File.Exists(vcvars))
                 continue;
 
-            var versionText = File.ReadAllText(versionFile).Trim();
-            if (Version.TryParse(versionText, out var version))
+            // Build Tools installations may omit the v143 default version file.
+            // Discover installed toolsets directly and validate them through vcvars.
+            foreach (var directory in Directory.EnumerateDirectories(toolsPath))
             {
-                yield return new ToolsetCandidate(
-                    installation, vcvars, versionText, version);
+                var versionText = Path.GetFileName(directory);
+                if (Version.TryParse(versionText, out var version) &&
+                    version.Major == 14 && version.Minor >= 30 && version.Minor < 50 &&
+                    File.Exists(Path.Combine(directory, "bin", "Hostx64", "x64", "cl.exe")))
+                {
+                    yield return new ToolsetCandidate(
+                        installation, vcvars, versionText, version);
+                }
             }
         }
     }
