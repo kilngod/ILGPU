@@ -27,13 +27,16 @@ namespace ILGPUC.Backends.ROCm;
 sealed class ROCmIntrinsicEmitter(string architecture) : IntrinsicEmitter
 {
     public override string EmitWmmaBf16F32Wave32(
-        string inputType, string accumulatorType, string a, string b, string accumulator)
+        int inputSlots, string inputType, string accumulatorType, string a, string b, string accumulator)
     {
-        if (!string.Equals(architecture.Split(':')[0], "gfx1100",
-            StringComparison.OrdinalIgnoreCase))
+        string target = architecture.Split(':')[0].ToLowerInvariant();
+        string builtin = (target, inputSlots) switch
         {
-            return base.EmitWmmaBf16F32Wave32(inputType, accumulatorType, a, b, accumulator);
-        }
+            ("gfx1100", 16) => "__builtin_amdgcn_wmma_f32_16x16x16_bf16_w32",
+            ("gfx1201", 8) => "__builtin_amdgcn_wmma_f32_16x16x16_bf16_w32_gfx12",
+            _ => throw new NotSupportedException(
+                $"BF16 WMMA has no {inputSlots}-slot wave32 lowering on ROCm target {architecture}."),
+        };
 
         static string Slots(string fragment, int count) => string.Join(", ",
             Enumerable.Range(0, count).Select(i => $"{fragment}.{StructureType.GetFieldName(i)}"));
@@ -41,11 +44,11 @@ sealed class ROCmIntrinsicEmitter(string architecture) : IntrinsicEmitter
         var result = string.Join(", ", Enumerable.Range(0, 8).Select(i => $"d[{i}]"));
         return
             $"([]({inputType} a, {inputType} b, {accumulatorType} c) {{ " +
-            "using Bf16 = short [[clang::ext_vector_type(16)]]; " +
+            $"using Bf16 = short [[clang::ext_vector_type({inputSlots})]]; " +
             "using Fp32 = float [[clang::ext_vector_type(8)]]; " +
-            $"Bf16 av{{{Slots("a", 16)}}}, bv{{{Slots("b", 16)}}}; " +
+            $"Bf16 av{{{Slots("a", inputSlots)}}}, bv{{{Slots("b", inputSlots)}}}; " +
             $"Fp32 cv{{{Slots("c", 8)}}}; " +
-            "Fp32 d = __builtin_amdgcn_wmma_f32_16x16x16_bf16_w32(av, bv, cv); " +
+            $"Fp32 d = {builtin}(av, bv, cv); " +
             $"return {accumulatorType}{{{result}}}; }})({a}, {b}, {accumulator})";
     }
 

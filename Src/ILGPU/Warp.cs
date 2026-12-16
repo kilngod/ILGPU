@@ -113,6 +113,18 @@ public static partial class Warp
         throw new InvalidKernelOperationException();
 
     /// <summary>
+    /// Executes a convergent gfx1201 wave32 BF16 16x16x16 matrix multiply
+    /// with FP32 accumulation and native RDNA4 fragment layout.
+    /// Every lane must participate in the same call.
+    /// </summary>
+    [WarpIntrinsic]
+    public static WmmaFp32Fragment WmmaBf16F32Wave32Gfx12(
+        WmmaBf16Gfx12Fragment a,
+        WmmaBf16Gfx12Fragment b,
+        WmmaFp32Fragment c) =>
+        throw new InvalidKernelOperationException();
+
+    /// <summary>
     /// Executes a thread barrier and returns the number of lanes for which
     /// the predicate evaluated to true.
     /// </summary>
@@ -387,6 +399,27 @@ public struct WmmaBf16Fragment
     public short Slot14;
     /// <summary>Fragment slot 15.</summary>
     public short Slot15;
+}
+
+/// <summary>An eight-slot RDNA4 wave32 operand fragment of raw BF16 bits.</summary>
+public struct WmmaBf16Gfx12Fragment
+{
+    /// <summary>Fragment slot 0.</summary>
+    public short Slot0;
+    /// <summary>Fragment slot 1.</summary>
+    public short Slot1;
+    /// <summary>Fragment slot 2.</summary>
+    public short Slot2;
+    /// <summary>Fragment slot 3.</summary>
+    public short Slot3;
+    /// <summary>Fragment slot 4.</summary>
+    public short Slot4;
+    /// <summary>Fragment slot 5.</summary>
+    public short Slot5;
+    /// <summary>Fragment slot 6.</summary>
+    public short Slot6;
+    /// <summary>Fragment slot 7.</summary>
+    public short Slot7;
 }
 
 /// <summary>A wave32 WMMA FP32 accumulator fragment.</summary>
