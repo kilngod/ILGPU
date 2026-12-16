@@ -302,12 +302,14 @@ public abstract partial class CompilerBase : ICompiler
     /// <param name="fileName">The executable to launch.</param>
     /// <param name="arguments">The arguments to pass (defaults to <c>"--version"</c>).</param>
     /// <param name="timeoutSeconds">Maximum seconds to wait for the process.</param>
+    /// <param name="environment">Optional environment variables for the process.</param>
     /// <returns>A <see cref="ToolchainComponent"/> describing the result.</returns>
     protected static ToolchainComponent CheckTool(
         string name,
         string fileName,
         string arguments = "--version",
-        int timeoutSeconds = 5)
+        int timeoutSeconds = 5,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         try
         {
@@ -321,6 +323,11 @@ public abstract partial class CompilerBase : ICompiler
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
+            if (environment is not null)
+            {
+                foreach (var (key, value) in environment)
+                    process.StartInfo.Environment[key] = value;
+            }
             process.Start();
 
             var stdout = process.StandardOutput.ReadToEnd();
