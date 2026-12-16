@@ -41,6 +41,10 @@ sealed class ROCmLanguageConfiguration : CudaLanguageConfiguration
     public override bool LoadFieldAddressUsesByteOffsets => true;
 
     /// <inheritdoc/>
+    public override string NativeAddressIntegerType =>
+        GetPrimitiveTypeName(BasicValueType.Int64);
+
+    /// <inheritdoc/>
     /// <remarks>
     /// HIP uses CUDA-compatible address space keywords.
     /// </remarks>

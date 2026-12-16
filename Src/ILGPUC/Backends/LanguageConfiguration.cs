@@ -71,6 +71,11 @@ abstract class LanguageConfiguration
     public abstract string GetPrimitiveTypeName(ArithmeticBasicValueType basicType);
 
     /// <summary>
+    /// Returns the integer type used for byte arithmetic on native addresses.
+    /// </summary>
+    public virtual string NativeAddressIntegerType => "nint";
+
+    /// <summary>
     /// Returns the type name for a view type given its element type name
     /// and address-space keyword (possibly empty).
     /// Default implementation returns pointer syntax with an optional
