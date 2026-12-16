@@ -249,6 +249,7 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
             Shuffle shuffle => EmitShuffle(shuffle),
             WmmaBf16F32Wave32 wmma => new Emitted(
                 IntrinsicEmitter.EmitWmmaBf16F32Wave32(
+                    ((StructureType)wmma.A.Type).NumFields,
                     typeEmitter.GetTypeName(wmma.A.Type),
                     typeEmitter.GetTypeName(wmma.Type),
                     Emit(wmma.A).Text,

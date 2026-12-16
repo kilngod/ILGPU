@@ -16,19 +16,26 @@ namespace ILGPUC.Frontend.Intrinsic;
 
 partial class Intrinsics
 {
-    private static Value? Warp_WmmaBf16F32Wave32(ref InvocationContext context)
+    private static Value? Warp_WmmaBf16F32Wave32(ref InvocationContext context) =>
+        BuildBf16Wmma(ref context, 16);
+
+    private static Value? Warp_WmmaBf16F32Wave32Gfx12(ref InvocationContext context) =>
+        BuildBf16Wmma(ref context, 8);
+
+    private static Value? BuildBf16Wmma(ref InvocationContext context, int inputSlots)
     {
         if (context.BackendType != Backends.BackendType.ROCm)
         {
             throw new System.NotSupportedException(
-                "BF16 WMMA 16x16x16 requires the ROCm gfx1100 wave32 target.");
+                "BF16 WMMA 16x16x16 requires a supported ROCm wave32 target.");
         }
 
         return context.Builder.CreateWmmaBf16F32Wave32(
             context.Location,
             context.Pull(),
             context.Pull(),
-            context.Pull());
+            context.Pull(),
+            inputSlots);
     }
 
     /// <summary>

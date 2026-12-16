@@ -765,7 +765,8 @@ sealed partial class WmmaBf16F32Wave32 : ThreadValue
             Location,
             rewriter.Rewrite(A),
             rewriter.Rewrite(B),
-            rewriter.Rewrite(Accumulator));
+            rewriter.Rewrite(Accumulator),
+            ((StructureType)A.Type).NumFields);
 
     protected override string ToPrefixString() => "wmma_bf16_f32_wave32";
 
