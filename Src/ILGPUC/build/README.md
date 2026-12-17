@@ -96,6 +96,27 @@ All properties are optional. Set them in a `<PropertyGroup>` in your `.csproj`:
 </PropertyGroup>
 ```
 
+### macOS: Metal toolchain setup
+
+Metal native compilation requires Apple's Metal Toolchain component. Install it
+through Xcode, then verify that the `metal` compiler is available:
+
+```bash
+xcodebuild -downloadComponent MetalToolchain
+xcrun -sdk macosx metal --version
+```
+
+ILGPU invokes the version-independent `/usr/bin/xcrun` entry point. It uses the
+active Xcode selected by `xcode-select` first, then falls back to an installed
+Xcode under `/Applications` or `~/Applications` when the active Xcode does not
+have a usable `metal` and `metallib` toolchain. Set `DEVELOPER_DIR` to prefer a
+specific Xcode for a build:
+
+```bash
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  dotnet build -p:ILGPUBackend=Metal -p:ILGPUCompile=true
+```
+
 ### Example: Multiple backends
 
 ```xml

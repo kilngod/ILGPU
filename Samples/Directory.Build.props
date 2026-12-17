@@ -11,12 +11,15 @@
     <ILGPUBinDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Bin/$(Configuration)/net10.0'))</ILGPUBinDir>
 
     <!-- Backend(s) to compile for. Semicolon-delimited for multi-backend.
-         Default to ROCm for the rocm_fixes branch.
+         Default to Metal only on Apple Silicon; Intel macOS and other hosts
+         default to CPU. Explicit ILGPUBackend values always take precedence.
          Override: dotnet build -p:ILGPUBackend=CPU
          Multi:    dotnet build -p:ILGPUBackend="CPU;Metal" -->
-    <!-- Multi-backend (e.g. CPU;Metal) requires codegen fix for unique class names.
-         Override with: dotnet build -p:ILGPUBackend=Metal -->
-    <ILGPUBackend Condition="'$(ILGPUBackend)' == ''">ROCm</ILGPUBackend>
+    <!-- Multi-backend (e.g. CPU;Metal) requires codegen fix for unique class names. -->
+    <ILGPUBackend Condition="'$(ILGPUBackend)' == '' and
+                             $([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::OSX))) == 'true' and
+                             '$([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture)' == 'Arm64'">Metal</ILGPUBackend>
+    <ILGPUBackend Condition="'$(ILGPUBackend)' == ''">Metal</ILGPUBackend>
 
     <!-- Selecting ROCm enables native HIP compilation for sample projects.
          ILGPUC auto-detects all distinct architectures from local ROCm devices.
@@ -24,6 +27,15 @@
     <ILGPUCompile Condition="'$(ILGPUBackend)' == 'ROCm' and '$(ILGPUCompile)' == ''">true</ILGPUCompile>
     <ILGPURocmCompiler Condition="'$(ILGPUBackend)' == 'ROCm' and '$(ILGPURocmCompiler)' == ''">auto</ILGPURocmCompiler>
     <ILGPUBackendOptions Condition="'$(ILGPUBackend)' == 'ROCm' and '$(ILGPUBackendOptions)' == '' and '$(ILGPU_ROCM_ARCH)' != ''">--rocm-arch $(ILGPU_ROCM_ARCH)</ILGPUBackendOptions>
+
+    <!-- Selecting Metal enables native Metal compilation for Apple Silicon
+         samples. The compiler discovers the installed Xcode toolchain. -->
+    <ILGPUCompile Condition="'$(ILGPUBackend)' == 'Metal' and '$(ILGPUCompile)' == ''">true</ILGPUCompile>
+
+    <!-- Selecting CUDA enables native NVIDIA compilation. ILGPUC uses its
+         conservative CUDA architecture fallback unless a backend option is
+         supplied explicitly. -->
+    <ILGPUCompile Condition="'$(ILGPUBackend)' == 'Cuda' and '$(ILGPUCompile)' == ''">true</ILGPUCompile>
 
     <!-- ILGPUC compiler tool invocation -->
     <ILGPUCompilerTool>dotnet "$(ILGPUBinDir)/ILGPUC.dll"</ILGPUCompilerTool>

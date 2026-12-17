@@ -31,6 +31,7 @@ public sealed class MetalCompiler(
 {
     private const string DefaultXcrunPath = "/usr/bin/xcrun";
     private const string DefaultSdk = "macosx";
+    private string? _developerDirectory;
 
     /// <inheritdoc/>
     public override CompilationTarget Target => CompilationTarget.Metal;
@@ -38,12 +39,38 @@ public sealed class MetalCompiler(
     /// <inheritdoc/>
     protected override ToolchainComponent[] GetToolchainComponents()
     {
-        return
-        [
-            CheckTool("xcrun", ExecutablePath, "--version"),
-            CheckTool("metal", ExecutablePath, $"-sdk {sdk} metal --version"),
-            CheckTool("metallib", ExecutablePath, $"-sdk {sdk} metallib --version"),
-        ];
+        ToolchainComponent[]? lastComponents = null;
+        foreach (var developerDirectory in GetDeveloperDirectories())
+        {
+            var environment = CreateDeveloperEnvironment(developerDirectory);
+            ToolchainComponent[] components =
+            [
+                CheckTool(
+                    "xcrun",
+                    ExecutablePath,
+                    "--version",
+                    environment: environment),
+                CheckTool(
+                    "metal",
+                    ExecutablePath,
+                    $"-sdk {sdk} metal --version",
+                    environment: environment),
+                CheckTool(
+                    "metallib",
+                    ExecutablePath,
+                    $"-sdk {sdk} metallib --version",
+                    environment: environment),
+            ];
+
+            lastComponents = components;
+            if (components.All(component => component.Available))
+            {
+                _developerDirectory = developerDirectory;
+                return components;
+            }
+        }
+
+        return lastComponents ?? [];
     }
 
     /// <summary>
@@ -82,7 +109,8 @@ public sealed class MetalCompiler(
                 ExecutablePath,
                 compileArgs,
                 tempDir,
-                ct).ConfigureAwait(false);
+                ct,
+                CreateDeveloperEnvironment(_developerDirectory)).ConfigureAwait(false);
 
             if (exitCode != 0)
             {
@@ -104,7 +132,8 @@ public sealed class MetalCompiler(
                 ExecutablePath,
                 linkArgs,
                 tempDir,
-                ct).ConfigureAwait(false);
+                ct,
+                CreateDeveloperEnvironment(_developerDirectory)).ConfigureAwait(false);
 
             var combinedStdout = stdout + linkStdout;
             var combinedStderr = stderr + linkStderr;
@@ -160,7 +189,8 @@ public sealed class MetalCompiler(
                 ExecutablePath,
                 $"-sdk {sdk} metal --version",
                 workingDirectory: null,
-                ct).ConfigureAwait(false);
+                ct,
+                CreateDeveloperEnvironment(_developerDirectory)).ConfigureAwait(false);
             return stdout.Trim().Split('\n')[0];
         }
         catch
@@ -168,4 +198,80 @@ public sealed class MetalCompiler(
             return null;
         }
     }
+
+    private IEnumerable<string?> GetDeveloperDirectories()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return [null];
+
+        var candidates = new List<string?>();
+        var configured = Environment.GetEnvironmentVariable("DEVELOPER_DIR");
+        if (!string.IsNullOrWhiteSpace(configured))
+            candidates.Add(configured);
+
+        // Null tells xcrun to use the developer directory selected by
+        // xcode-select. This is the normal and fastest path.
+        candidates.Add(null);
+
+        foreach (var root in GetXcodeRoots())
+        {
+            try
+            {
+                candidates.AddRange(
+                    Directory.GetDirectories(root, "Xcode*.app")
+                        .Select(path => Path.Combine(path, "Contents", "Developer"))
+                        .Where(Directory.Exists)
+                        .OrderByDescending(GetXcodeVersion)
+                        .ThenBy(path => path, StringComparer.Ordinal));
+            }
+            catch (IOException)
+            {
+                // An unavailable applications directory is not a toolchain failure.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // An unreadable applications directory is not a toolchain failure.
+            }
+        }
+
+        return candidates
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static IEnumerable<string> GetXcodeRoots()
+    {
+        yield return "/Applications";
+
+        var userApplications = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Applications");
+        if (Directory.Exists(userApplications))
+            yield return userApplications;
+    }
+
+    private static Version GetXcodeVersion(string developerDirectory)
+    {
+        var appName = Directory.GetParent(developerDirectory)?.Parent?.Name;
+        if (appName is null || !appName.StartsWith("Xcode", StringComparison.Ordinal))
+            return new Version(0, 0);
+
+        var versionText = appName["Xcode".Length..];
+        if (versionText.EndsWith(".app", StringComparison.OrdinalIgnoreCase))
+            versionText = versionText[..^4];
+        if (versionText.StartsWith(".", StringComparison.Ordinal))
+            versionText = versionText[1..];
+
+        return Version.TryParse(versionText, out var version)
+            ? version
+            : new Version(0, 0);
+    }
+
+    private static IReadOnlyDictionary<string, string>? CreateDeveloperEnvironment(
+        string? developerDirectory) => developerDirectory is null
+            ? null
+            : new Dictionary<string, string>
+            {
+                ["DEVELOPER_DIR"] = developerDirectory,
+            };
 }
