@@ -17,25 +17,45 @@ namespace ILGPUC.Frontend.Intrinsic;
 partial class Intrinsics
 {
     private static Value? Warp_WmmaBf16F32Wave32(ref InvocationContext context) =>
-        BuildBf16Wmma(ref context, 16);
+        BuildWmma(ref context, 16, WmmaVariant.Bf16);
 
     private static Value? Warp_WmmaBf16F32Wave32Gfx12(ref InvocationContext context) =>
-        BuildBf16Wmma(ref context, 8);
+        BuildWmma(ref context, 8, WmmaVariant.Bf16);
 
-    private static Value? BuildBf16Wmma(ref InvocationContext context, int inputSlots)
+    private static Value? Warp_WmmaE4M3FnE4M3FnF32Wave32Gfx12(
+        ref InvocationContext context) =>
+        BuildWmma(ref context, 2, WmmaVariant.E4M3FnE4M3Fn);
+
+    private static Value? Warp_WmmaE5M2E5M2F32Wave32Gfx12(
+        ref InvocationContext context) =>
+        BuildWmma(ref context, 2, WmmaVariant.E5M2E5M2);
+
+    private static Value? Warp_WmmaE4M3FnE5M2F32Wave32Gfx12(
+        ref InvocationContext context) =>
+        BuildWmma(ref context, 2, WmmaVariant.E4M3FnE5M2);
+
+    private static Value? Warp_WmmaE5M2E4M3FnF32Wave32Gfx12(
+        ref InvocationContext context) =>
+        BuildWmma(ref context, 2, WmmaVariant.E5M2E4M3Fn);
+
+    private static Value? BuildWmma(
+        ref InvocationContext context,
+        int inputSlots,
+        WmmaVariant variant)
     {
         if (context.BackendType != Backends.BackendType.ROCm)
         {
             throw new System.NotSupportedException(
-                "BF16 WMMA 16x16x16 requires a supported ROCm wave32 target.");
+                $"{variant} WMMA 16x16x16 requires a supported ROCm wave32 target.");
         }
 
-        return context.Builder.CreateWmmaBf16F32Wave32(
+        return context.Builder.CreateWmmaF32Wave32(
             context.Location,
             context.Pull(),
             context.Pull(),
             context.Pull(),
-            inputSlots);
+            inputSlots,
+            variant);
     }
 
     /// <summary>

@@ -206,7 +206,7 @@ sealed class IfConversion(
     {
         foreach (var value in block.Values)
         {
-            if (value is MemoryValue or MethodCall or WmmaBf16F32Wave32)
+            if (value is MemoryValue or MethodCall or WmmaF32Wave32)
                 return true;
         }
         return false;
@@ -580,7 +580,7 @@ sealed class IfConditionConversion(TransformationArgs args, int maxBlockSize = 4
     {
         foreach (var value in block.Values)
         {
-            if (value is MemoryValue or MethodCall or WmmaBf16F32Wave32)
+            if (value is MemoryValue or MethodCall or WmmaF32Wave32)
                 return true;
         }
         return false;

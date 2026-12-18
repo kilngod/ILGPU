@@ -247,8 +247,9 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
             GenericAtomic atomic => EmitAtomicOperation(atomic),
             AtomicCAS cas => EmitAtomicCAS(cas),
             Shuffle shuffle => EmitShuffle(shuffle),
-            WmmaBf16F32Wave32 wmma => new Emitted(
-                IntrinsicEmitter.EmitWmmaBf16F32Wave32(
+            WmmaF32Wave32 wmma => new Emitted(
+                IntrinsicEmitter.EmitWmmaF32Wave32(
+                    wmma.Variant,
                     ((StructureType)wmma.A.Type).NumFields,
                     typeEmitter.GetTypeName(wmma.A.Type),
                     typeEmitter.GetTypeName(wmma.Type),

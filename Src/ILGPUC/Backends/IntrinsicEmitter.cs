@@ -29,10 +29,16 @@ namespace ILGPUC.Backends;
 /// </remarks>
 abstract class IntrinsicEmitter
 {
-    public virtual string EmitWmmaBf16F32Wave32(
-        int inputSlots, string inputType, string accumulatorType, string a, string b, string accumulator) =>
+    public virtual string EmitWmmaF32Wave32(
+        WmmaVariant variant,
+        int inputSlots,
+        string inputType,
+        string accumulatorType,
+        string a,
+        string b,
+        string accumulator) =>
         throw new System.NotSupportedException(
-            "BF16 WMMA 16x16x16 requires a supported ROCm wave32 target.");
+            $"{variant} WMMA 16x16x16 requires a supported ROCm wave32 target.");
 
     #region Mathematical Operations
 

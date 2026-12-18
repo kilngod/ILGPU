@@ -743,16 +743,32 @@ sealed partial class GroupRadixSort : ThreadValue
         $"{Variable}, default={DefaultValue}, extract={ExtractRadixBitsMethod}";
 }
 
-/// <summary>A convergent BF16 wave32 matrix multiply with an FP32 accumulator.</summary>
-sealed partial class WmmaBf16F32Wave32 : ThreadValue
+/// <summary>The operand formats for a wave32 WMMA instruction.</summary>
+enum WmmaVariant
 {
-    public WmmaBf16F32Wave32(
+    Bf16,
+    E4M3FnE4M3Fn,
+    E5M2E5M2,
+    E4M3FnE5M2,
+    E5M2E4M3Fn,
+}
+
+/// <summary>A convergent wave32 matrix multiply with an FP32 accumulator.</summary>
+sealed partial class WmmaF32Wave32 : ThreadValue
+{
+    public WmmaF32Wave32(
         in BasicBlockValueInitializer initializer,
         Value a,
         Value b,
-        Value accumulator)
-        : base(initializer, accumulator.Type) =>
+        Value accumulator,
+        WmmaVariant variant)
+        : base(initializer, accumulator.Type)
+    {
+        Variant = variant;
         Seal(a, b, accumulator);
+    }
+
+    public WmmaVariant Variant { get; }
 
     public Value A => Variable;
 
@@ -761,14 +777,15 @@ sealed partial class WmmaBf16F32Wave32 : ThreadValue
     public Value Accumulator => GetValue<Value>(2);
 
     public override Value? Rewrite<TRewriter>(in TRewriter rewriter) =>
-        rewriter.Builder.CreateWmmaBf16F32Wave32(
+        rewriter.Builder.CreateWmmaF32Wave32(
             Location,
             rewriter.Rewrite(A),
             rewriter.Rewrite(B),
             rewriter.Rewrite(Accumulator),
-            ((StructureType)A.Type).NumFields);
+            ((StructureType)A.Type).NumFields,
+            Variant);
 
-    protected override string ToPrefixString() => "wmma_bf16_f32_wave32";
+    protected override string ToPrefixString() => $"wmma_{Variant}_f32_wave32";
 
     protected override string ToArgString() => $"{A}, {B}, {Accumulator}";
 }
