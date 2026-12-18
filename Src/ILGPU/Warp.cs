@@ -125,6 +125,66 @@ public static partial class Warp
         throw new InvalidKernelOperationException();
 
     /// <summary>
+    /// Computes a convergent gfx1201 wave32 16x16x16 E4M3FnE4M3Fn matrix product
+    /// with FP32 accumulation. Every lane in the wave must participate.
+    /// </summary>
+    /// <param name="a">The first packed FP8 operand fragment.</param>
+    /// <param name="b">The second packed FP8 operand fragment.</param>
+    /// <param name="c">The FP32 accumulator fragment.</param>
+    /// <returns>The updated lane accumulator.</returns>
+    [WarpIntrinsic]
+    public static WmmaFp32Fragment WmmaE4M3FnE4M3FnF32Wave32Gfx12(
+        WmmaFp8Gfx12Fragment a,
+        WmmaFp8Gfx12Fragment b,
+        WmmaFp32Fragment c) =>
+        throw new InvalidKernelOperationException();
+
+    /// <summary>
+    /// Computes a convergent gfx1201 wave32 16x16x16 E5M2E5M2 matrix product
+    /// with FP32 accumulation. Every lane in the wave must participate.
+    /// </summary>
+    /// <param name="a">The first packed FP8 operand fragment.</param>
+    /// <param name="b">The second packed FP8 operand fragment.</param>
+    /// <param name="c">The FP32 accumulator fragment.</param>
+    /// <returns>The updated lane accumulator.</returns>
+    [WarpIntrinsic]
+    public static WmmaFp32Fragment WmmaE5M2E5M2F32Wave32Gfx12(
+        WmmaFp8Gfx12Fragment a,
+        WmmaFp8Gfx12Fragment b,
+        WmmaFp32Fragment c) =>
+        throw new InvalidKernelOperationException();
+
+    /// <summary>
+    /// Computes a convergent gfx1201 wave32 16x16x16 E4M3FnE5M2 matrix product
+    /// with FP32 accumulation. Every lane in the wave must participate.
+    /// </summary>
+    /// <param name="a">The first packed FP8 operand fragment.</param>
+    /// <param name="b">The second packed FP8 operand fragment.</param>
+    /// <param name="c">The FP32 accumulator fragment.</param>
+    /// <returns>The updated lane accumulator.</returns>
+    [WarpIntrinsic]
+    public static WmmaFp32Fragment WmmaE4M3FnE5M2F32Wave32Gfx12(
+        WmmaFp8Gfx12Fragment a,
+        WmmaFp8Gfx12Fragment b,
+        WmmaFp32Fragment c) =>
+        throw new InvalidKernelOperationException();
+
+    /// <summary>
+    /// Computes a convergent gfx1201 wave32 16x16x16 E5M2E4M3Fn matrix product
+    /// with FP32 accumulation. Every lane in the wave must participate.
+    /// </summary>
+    /// <param name="a">The first packed FP8 operand fragment.</param>
+    /// <param name="b">The second packed FP8 operand fragment.</param>
+    /// <param name="c">The FP32 accumulator fragment.</param>
+    /// <returns>The updated lane accumulator.</returns>
+    [WarpIntrinsic]
+    public static WmmaFp32Fragment WmmaE5M2E4M3FnF32Wave32Gfx12(
+        WmmaFp8Gfx12Fragment a,
+        WmmaFp8Gfx12Fragment b,
+        WmmaFp32Fragment c) =>
+        throw new InvalidKernelOperationException();
+
+    /// <summary>
     /// Executes a thread barrier and returns the number of lanes for which
     /// the predicate evaluated to true.
     /// </summary>
@@ -420,6 +480,19 @@ public struct WmmaBf16Gfx12Fragment
     public short Slot6;
     /// <summary>Fragment slot 7.</summary>
     public short Slot7;
+}
+
+/// <summary>
+/// Eight encoded FP8 operands per gfx1201 wave32 lane, packed low byte first
+/// into two Int32 words. The calling intrinsic specifies the operand formats.
+/// </summary>
+public struct WmmaFp8Gfx12Fragment
+{
+    /// <summary>The first group of four encoded FP8 values.</summary>
+    public int Word0;
+
+    /// <summary>The second group of four encoded FP8 values.</summary>
+    public int Word1;
 }
 
 /// <summary>A wave32 WMMA FP32 accumulator fragment.</summary>

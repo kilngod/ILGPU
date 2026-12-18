@@ -37,6 +37,10 @@
     </Type>
     <Type Name="Warp">
         <Generators Target="Frontend.Intrinsic.Intrinsics">
+            <Generator Name="WmmaE4M3FnE4M3FnF32Wave32Gfx12" Target="Warp_WmmaE4M3FnE4M3FnF32Wave32Gfx12" NumArguments="3" />
+            <Generator Name="WmmaE5M2E5M2F32Wave32Gfx12" Target="Warp_WmmaE5M2E5M2F32Wave32Gfx12" NumArguments="3" />
+            <Generator Name="WmmaE4M3FnE5M2F32Wave32Gfx12" Target="Warp_WmmaE4M3FnE5M2F32Wave32Gfx12" NumArguments="3" />
+            <Generator Name="WmmaE5M2E4M3FnF32Wave32Gfx12" Target="Warp_WmmaE5M2E4M3FnF32Wave32Gfx12" NumArguments="3" />
             <Generator Name="WmmaBf16F32Wave32Gfx12" Target="Warp_WmmaBf16F32Wave32Gfx12" NumArguments="3" />
             <Generator Name="WmmaBf16F32Wave32" Target="Warp_WmmaBf16F32Wave32" NumArguments="3" />
             <Generator Name="Barrier" Target="Warp_Barrier" />

@@ -26,27 +26,43 @@ namespace ILGPUC.Backends.ROCm;
 /// </summary>
 sealed class ROCmIntrinsicEmitter(string architecture) : IntrinsicEmitter
 {
-    public override string EmitWmmaBf16F32Wave32(
-        int inputSlots, string inputType, string accumulatorType, string a, string b, string accumulator)
+    public override string EmitWmmaF32Wave32(
+        WmmaVariant variant,
+        int inputSlots,
+        string inputType,
+        string accumulatorType,
+        string a,
+        string b,
+        string accumulator)
     {
         string target = architecture.Split(':')[0].ToLowerInvariant();
-        string builtin = (target, inputSlots) switch
+        string builtin = (target, variant, inputSlots) switch
         {
-            ("gfx1100", 16) => "__builtin_amdgcn_wmma_f32_16x16x16_bf16_w32",
-            ("gfx1201", 8) => "__builtin_amdgcn_wmma_f32_16x16x16_bf16_w32_gfx12",
+            ("gfx1100", WmmaVariant.Bf16, 16) => "__builtin_amdgcn_wmma_f32_16x16x16_bf16_w32",
+            ("gfx1201", WmmaVariant.Bf16, 8) => "__builtin_amdgcn_wmma_f32_16x16x16_bf16_w32_gfx12",
+            ("gfx1201", WmmaVariant.E4M3FnE4M3Fn, 2) =>
+                "__builtin_amdgcn_wmma_f32_16x16x16_fp8_fp8_w32_gfx12",
+            ("gfx1201", WmmaVariant.E5M2E5M2, 2) =>
+                "__builtin_amdgcn_wmma_f32_16x16x16_bf8_bf8_w32_gfx12",
+            ("gfx1201", WmmaVariant.E4M3FnE5M2, 2) =>
+                "__builtin_amdgcn_wmma_f32_16x16x16_fp8_bf8_w32_gfx12",
+            ("gfx1201", WmmaVariant.E5M2E4M3Fn, 2) =>
+                "__builtin_amdgcn_wmma_f32_16x16x16_bf8_fp8_w32_gfx12",
             _ => throw new NotSupportedException(
-                $"BF16 WMMA has no {inputSlots}-slot wave32 lowering on ROCm target {architecture}."),
+                $"{variant} WMMA has no {inputSlots}-slot wave32 lowering " +
+                $"on ROCm target {architecture}."),
         };
 
         static string Slots(string fragment, int count) => string.Join(", ",
             Enumerable.Range(0, count).Select(i => $"{fragment}.{StructureType.GetFieldName(i)}"));
 
+        string element = variant == WmmaVariant.Bf16 ? "short" : "int";
         var result = string.Join(", ", Enumerable.Range(0, 8).Select(i => $"d[{i}]"));
         return
             $"([]({inputType} a, {inputType} b, {accumulatorType} c) {{ " +
-            $"using Bf16 = short [[clang::ext_vector_type({inputSlots})]]; " +
+            $"using Operand = {element} [[clang::ext_vector_type({inputSlots})]]; " +
             "using Fp32 = float [[clang::ext_vector_type(8)]]; " +
-            $"Bf16 av{{{Slots("a", inputSlots)}}}, bv{{{Slots("b", inputSlots)}}}; " +
+            $"Operand av{{{Slots("a", inputSlots)}}}, bv{{{Slots("b", inputSlots)}}}; " +
             $"Fp32 cv{{{Slots("c", 8)}}}; " +
             $"Fp32 d = {builtin}(av, bv, cv); " +
             $"return {accumulatorType}{{{result}}}; }})({a}, {b}, {accumulator})";
