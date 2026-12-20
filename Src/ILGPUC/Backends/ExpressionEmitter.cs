@@ -747,6 +747,10 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
         if (simpleOp is not null)
         {
             var inner = Parenthesize(operand, Prec.Unary);
+            // Adjacent minus tokens form C/C++ pre-decrement, not two negations.
+            // Precedence alone cannot protect this lexical boundary.
+            if (simpleOp == "-" && inner.StartsWith("-", StringComparison.Ordinal))
+                inner = $"({inner})";
             return new Emitted($"{simpleOp}{inner}", Prec.Unary);
         }
 

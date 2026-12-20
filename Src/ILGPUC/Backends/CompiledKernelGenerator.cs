@@ -288,17 +288,11 @@ sealed class CompiledKernelGenerator : DisposeBase
     #region Kernel Source Embedding
 
     /// <summary>
-    /// Emits the pre-compiled kernel binary as a base64-encoded byte array.
+    /// Emits the pre-compiled kernel binary without assembly user-string limits.
     /// </summary>
     private void EmitKernelBinary()
     {
-        var base64 = Convert.ToBase64String(_compiledBinary!);
-        WriteLine(
-            "private static readonly byte[] KernelBinary = " +
-            "Convert.FromBase64String(");
-        _indent++;
-        WriteLine($"@\"{base64}\");");
-        _indent--;
+        WriteLine(KernelBinaryEmbedding.Emit(_compiledBinary!));
         WriteLine();
     }
 
