@@ -40,8 +40,6 @@ sealed class MethodTransform :
     ITypeRewriter,
     ITransform
 {
-    private static readonly bool ExperimentalRelink =
-        Environment.GetEnvironmentVariable("ILGPUC_EXPERIMENTAL_RELINK") == "1";
     #region Nested Types
 
     /// <summary>
@@ -437,7 +435,18 @@ sealed class MethodTransform :
                 // avoids dual-chain issues where a value appears in
                 // both the merged block's chain and the target block's
                 // chain.
-                if (_overrideBlockTransform is not null
+                if (_relinkDestinations.TryGetValue(bbv, out var destination))
+                {
+                    // A split moves instructions out of their old source block.
+                    // Resolve that destination before source-block heuristics,
+                    // or a load can move before a constructor or after a store.
+                    blockTransform = _overrideBlockTransform is not null
+                        && (_overrideBlockTransform._mergedBlocks?
+                            .Contains(destination) ?? false)
+                        ? _overrideBlockTransform
+                        : this[destination].AsNotNullCast<BasicBlockTransform>();
+                }
+                else if (_overrideBlockTransform is not null
                     && currentGenBlock != _overrideBlockTransform.BasicBlock
                     && (_overrideBlockTransform._mergedBlocks?
                         .Contains(currentGenBlock) ?? false))
@@ -786,14 +795,10 @@ sealed class MethodTransform :
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsRelinkedChainMember(BasicBlockValue bbv, BasicBlock destination) =>
-        ExperimentalRelink
-            ? _relinkDestinations.TryGetValue(bbv, out var target) && target == destination
-            : _prevMapping.ContainsKey(bbv);
+        _relinkDestinations.TryGetValue(bbv, out var target) && target == destination;
 
     private void SetRelinkDestination(BasicBlockValue first, BasicBlock destination)
     {
-        if (!ExperimentalRelink)
-            return;
         for (var current = first; current is not null; current = current.Next)
             _relinkDestinations[current] = destination;
     }

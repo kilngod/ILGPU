@@ -118,8 +118,23 @@ sealed class InferAddressSpaces(TransformationArgs args) : Transformation(args)
         MapBasicBlockValue<Alloca>(RewriteAlloca);
         MapBasicBlockValue<PhiValue>(RewritePhiValue);
         MapBasicBlockValue<MethodCall>(RewriteMethodCall);
+        MapBasicBlockValue<Store>(RewriteStore);
 
         MapMethodValue<Parameter>(RewriteParameter);
+    }
+
+    /// <summary>
+    /// Keeps a store compatible with its storage when a value's embedded
+    /// pointers specialize independently of the allocation that holds it.
+    /// </summary>
+    private static Store RewriteStore(BasicBlockTransform transform, Store store)
+    {
+        var target = transform.Rewrite(store.Target)!;
+        var value = transform.Rewrite(store.Value)!;
+        if (target.Type is PointerType pointer && !pointer.ElementType.Equals(value.Type))
+            value = CreateSpecializedValue(transform, store.Location, value,
+                pointer.ElementType);
+        return (Store)transform.CreateStore(store.Location, target, value)!;
     }
 
     /// <summary>
