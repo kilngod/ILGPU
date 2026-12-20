@@ -1,0 +1,31 @@
+<Project>
+  <!-- XML is opened by XmlHelper.Load, outside T4's include dependency graph. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILGPU' Or
+                        '$(MSBuildProjectName)' == 'ILGPUC'">
+    <TextTemplateXmlInput Include="$(MSBuildThisFileDirectory)ILGPU/Static/*.xml;
+                                  $(MSBuildThisFileDirectory)ILGPU/Runtime/**/*API.xml;
+                                  $(MSBuildThisFileDirectory)ILGPUC/Static/**/*.xml" />
+  </ItemGroup>
+
+  <Target Name="RefreshXmlBackedTextTemplates"
+          BeforeTargets="TextTemplateTransform"
+          Condition="'@(TextTemplateXmlInput)' != ''"
+          Inputs="@(TextTemplateXmlInput)"
+          Outputs="$(IntermediateOutputPath)xml-text-templates.stamp">
+    <Exec Command="$(T4Build_Command) transform @(T4Build_TransformFiles->'&quot;%(Identity)&quot;', ' ')"
+          Condition="'@(T4Build_TransformFiles)' != ''"
+          ConsoleToMSBuild="true" StandardOutputImportance="normal">
+      <Output TaskParameter="ConsoleOutput" ItemName="XmlBackedGeneratedFiles" />
+    </Exec>
+    <ItemGroup>
+      <Compile Remove="@(XmlBackedGeneratedFiles)"
+               Condition="'%(XmlBackedGeneratedFiles.Extension)' == '.cs'" />
+      <Compile Include="@(XmlBackedGeneratedFiles)"
+               Condition="'%(XmlBackedGeneratedFiles.Extension)' == '.cs'" />
+    </ItemGroup>
+    <!-- Touch only after successful generation, never through output inference. -->
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Touch Files="$(IntermediateOutputPath)xml-text-templates.stamp"
+           AlwaysCreate="true" />
+  </Target>
+</Project>
