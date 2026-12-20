@@ -11,7 +11,7 @@
 # any expensive backend / GPU / sample job spins up in CI.
 #
 # Usage:
-#   EndToEndTest/run.sh
+#   EndToEndTest/run.shgit rev-parse HEAD
 #
 # Env vars (all optional):
 #   CONFIG   Build configuration (default: Release)
