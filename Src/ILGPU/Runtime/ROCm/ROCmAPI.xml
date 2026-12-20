@@ -39,6 +39,26 @@
         <Parameter Name="flags" Type="uint" />
     </Import>
 
+    <!-- Timing Events: default flags retain device timing. -->
+    <Import Name="hipEventCreate">
+        <Parameter Name="eventHandle" Type="IntPtr" Flags="Out" />
+    </Import>
+    <Import Name="hipEventRecord">
+        <Parameter Name="eventHandle" Type="IntPtr" />
+        <Parameter Name="stream" Type="IntPtr" />
+    </Import>
+    <Import Name="hipEventSynchronize">
+        <Parameter Name="eventHandle" Type="IntPtr" />
+    </Import>
+    <Import Name="hipEventElapsedTime">
+        <Parameter Name="milliseconds" Type="float" Flags="Out" />
+        <Parameter Name="start" Type="IntPtr" />
+        <Parameter Name="end" Type="IntPtr" />
+    </Import>
+    <Import Name="hipEventDestroy">
+        <Parameter Name="eventHandle" Type="IntPtr" />
+    </Import>
+
     <!-- Kernel Launch -->
     <Import Name="hipModuleLaunchKernel">
         <Parameter Name="function" Type="IntPtr" />
@@ -60,6 +80,14 @@
         <Parameter Name="size" Type="IntPtr" />
     </Import>
     <Import Name="hipFree">
+        <Parameter Name="ptr" Type="IntPtr" />
+    </Import>
+    <Import Name="hipHostMalloc">
+        <Parameter Name="ptr" Type="IntPtr" Flags="Out" />
+        <Parameter Name="size" Type="IntPtr" />
+        <Parameter Name="flags" Type="uint" />
+    </Import>
+    <Import Name="hipHostFree">
         <Parameter Name="ptr" Type="IntPtr" />
     </Import>
     <Import Name="hipMemcpyAsync">

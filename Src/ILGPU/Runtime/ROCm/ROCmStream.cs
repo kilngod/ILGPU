@@ -71,6 +71,14 @@ public sealed class ROCmStream : AcceleratorStream
     /// </summary>
     public IntPtr StreamHandle => _streamHandle;
 
+    /// <summary>Creates a reusable completion event, without enabling profiling.</summary>
+    /// <returns>A stream-bound event owned by the caller.</returns>
+    public ROCmCompletionEvent CreateCompletionEvent()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        return new ROCmCompletionEvent(this);
+    }
+
     /// <inheritdoc/>
     public override void Synchronize()
     {
@@ -83,8 +91,11 @@ public sealed class ROCmStream : AcceleratorStream
     }
 
     /// <inheritdoc/>
-    protected override ProfilingMarker AddProfilingMarkerInternal() =>
-        new ROCmProfilingMarker(Accelerator!);
+    protected override ProfilingMarker AddProfilingMarkerInternal()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        return new ROCmProfilingMarker(this);
+    }
 
     /// <inheritdoc/>
     protected override void DisposeAcceleratorObject(bool disposing)

@@ -267,6 +267,29 @@ unsafe partial class ROCmAPI
 
     #endregion
 
+    #region Timing Events
+
+    /// <summary>Creates a timing-enabled HIP event.</summary>
+    public ROCmError EventCreate(out IntPtr eventHandle) =>
+        hipEventCreate(out eventHandle);
+
+    /// <summary>Records an event after prior work on a HIP stream.</summary>
+    public ROCmError EventRecord(IntPtr eventHandle, IntPtr stream) =>
+        hipEventRecord(eventHandle, stream);
+
+    /// <summary>Waits for a recorded event to complete.</summary>
+    public ROCmError EventSynchronize(IntPtr eventHandle) =>
+        hipEventSynchronize(eventHandle);
+
+    /// <summary>Returns elapsed device milliseconds between completed events.</summary>
+    public ROCmError EventElapsedTime(out float milliseconds, IntPtr start, IntPtr end) =>
+        hipEventElapsedTime(out milliseconds, start, end);
+
+    /// <summary>Releases an event handle.</summary>
+    public ROCmError EventDestroy(IntPtr eventHandle) => hipEventDestroy(eventHandle);
+
+    #endregion
+
     #region Module Management
 
     /// <summary>
@@ -436,6 +459,13 @@ unsafe partial class ROCmAPI
     /// <returns>The error status.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ROCmError Free(IntPtr ptr) => hipFree(ptr);
+
+    /// <summary>Allocates HIP page-locked host memory.</summary>
+    public ROCmError HostMalloc(out IntPtr ptr, IntPtr size, uint flags) =>
+        hipHostMalloc(out ptr, size, flags);
+
+    /// <summary>Releases HIP page-locked host memory.</summary>
+    public ROCmError HostFree(IntPtr ptr) => hipHostFree(ptr);
 
     /// <summary>
     /// Copies memory between host and device asynchronously.

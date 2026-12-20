@@ -20,6 +20,7 @@ using ILGPUC.IR.PureValues;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using PostDominators = ILGPUC.IR.Analyses.Dominators<
     ILGPUC.IR.MethodValues.Backwards>;
@@ -70,8 +71,11 @@ sealed class IfConversion(
         ModuleTransform transform,
         Method method)
     {
-        var postDominators = method.Blocks.CreatePostDominators();
         var result = method.CreateMap<BasicBlock, ConversionInfo>();
+        if (method.Source is { } source &&
+            (source.MethodImplementationFlags & MethodImplAttributes.NoOptimization) != 0)
+            return result;
+        var postDominators = method.Blocks.CreatePostDominators();
         foreach (var block in method.Blocks)
         {
             var analyzed = TryAnalyzeBranch(block, postDominators);

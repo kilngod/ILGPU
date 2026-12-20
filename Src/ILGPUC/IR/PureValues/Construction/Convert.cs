@@ -154,6 +154,17 @@ partial class PureValueBuilder
                     targetBasicType < sourceBasicType;
             }
 
+            else if (sourceBasicType == BasicValueType.Float64 &&
+                targetBasicType == BasicValueType.Float32 &&
+                convert.IsSourceUnsigned &&
+                convert.Value.BasicValueType == BasicValueType.Int32)
+            {
+                // UInt32 is exact in Float64. A following explicit Float32 cast
+                // can narrow directly, without introducing FP64 on float-only
+                // backends. Never collapse a Float32-to-Float64 widening.
+                canSimplify = true;
+            }
+
             // If the existing conversion produces an unsigned result, mark that
             // the source of the new conversion is unsigned.
             ConvertFlags newFlags =

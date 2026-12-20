@@ -219,13 +219,15 @@ sealed class ILInstruction(
     #region Static
 
     /// <summary>
-    /// Represents unsigned dependent type conversion arguments.
+    /// Represents unsigned dependent type conversion arguments. Unsigned Int32
+    /// values require Float64 to retain all bits until an explicit conv.r4 narrows
+    /// the evaluation-stack value; choosing Float32 corrupts later conv.r8 uses.
     /// </summary>
     public static readonly ConvertTypeArguments ConvRUnArguments = new(
         (BasicValueType.Int1, typeof(float)),
         (BasicValueType.Int8, typeof(float)),
         (BasicValueType.Int16, typeof(float)),
-        (BasicValueType.Int32, typeof(float)),
+        (BasicValueType.Int32, typeof(double)),
         (BasicValueType.Int64, typeof(double)));
 
     #endregion

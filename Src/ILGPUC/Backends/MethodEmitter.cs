@@ -16,6 +16,7 @@ using ILGPUC.IR.MethodValues;
 using ILGPUC.IR.ModuleValues;
 using ILGPUC.IR.PureValues;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 
 namespace ILGPUC.Backends;
@@ -284,8 +285,24 @@ sealed class MethodEmitter(
         var ssaAllocator = new SSAVariableAllocator(context, method);
         ssaAllocator.AllocateVariables();
 
-        // Emit the control flow structure
-        EmitControlFlow(controlFlow, codePlacement);
+        // Preserve exact CFG edges for explicitly unoptimized HIP methods.
+        // Structured reconstruction can lose nested loop exits. The existing
+        // state-machine emitter handles these without synthesizing loop edges.
+        if (context.LanguageConfig is ROCm.ROCmLanguageConfiguration &&
+            method.Source is { } source &&
+            (source.MethodImplementationFlags & MethodImplAttributes.NoOptimization) != 0)
+        {
+            var blocks = new List<BasicBlock>();
+            var regionSet = method.CreateSet<BasicBlock>();
+            foreach (var block in method.Blocks)
+            {
+                blocks.Add(block);
+                regionSet.Add(block);
+            }
+            EmitUnstructuredRegion(new UnstructuredRegion(
+                method.EntryBlock, blocks, regionSet), codePlacement);
+        }
+        else EmitControlFlow(controlFlow, codePlacement);
     }
 
     /// <summary>

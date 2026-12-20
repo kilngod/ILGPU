@@ -15,7 +15,7 @@ using System.Text.RegularExpressions;
 namespace ILGPUC.Compilers;
 
 /// <summary>
-/// Finds a usable HIP 7 compiler without depending on a particular minor version.
+/// Finds a usable HIP compiler without depending on a particular minor version.
 /// </summary>
 public static class HipccDiscovery
 {
@@ -25,7 +25,7 @@ public static class HipccDiscovery
         RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// Finds a HIP 7 compiler, optionally requiring a valid result.
+    /// Finds a HIP compiler, optionally requiring a valid result.
     /// </summary>
     /// <param name="explicitPath">CLI-specified executable path, if any.</param>
     /// <param name="required">
@@ -57,9 +57,11 @@ public static class HipccDiscovery
         {
             if (string.IsNullOrWhiteSpace(root))
                 continue;
-            var candidate = Path.Combine(root, "bin", executable);
-            if (CheckCandidate(candidate, variable, tried, environment))
-                return Path.GetFullPath(candidate);
+            foreach (var candidate in CompilerCandidates(root, environment.IsWindows))
+            {
+                if (CheckCandidate(candidate, variable, tried, environment))
+                    return Path.GetFullPath(candidate);
+            }
         }
 
         foreach (var directory in environment.Path.Split(Path.PathSeparator,
@@ -85,17 +87,19 @@ public static class HipccDiscovery
                 {
                     tried.Add(
                         $"installed SDK: {item.Directory} " +
-                        "(not a HIP 7.x version directory)");
+                        "(not a supported SDK version directory)");
                 }
                 var installed = directories
                     .Where(item => item.Version is not null)
                     .OrderByDescending(item => item.Version);
                 foreach (var item in installed)
                 {
-                    var candidate = Path.Combine(item.Directory, "bin", executable);
-                    if (CheckCandidate(candidate, "installed SDK", tried,
-                        environment))
-                        return Path.GetFullPath(candidate);
+                    foreach (var candidate in CompilerCandidates(item.Directory, true))
+                    {
+                        if (CheckCandidate(candidate, "installed SDK", tried,
+                            environment))
+                            return Path.GetFullPath(candidate);
+                    }
                 }
             }
             else
@@ -153,11 +157,12 @@ public static class HipccDiscovery
                 tried.Add($"{source}: {fullPath} (unable to read HIP version)");
                 return false;
             }
-            if (int.Parse(match.Groups[1].Value) != 7)
+            var major = int.Parse(match.Groups[1].Value);
+            if (major != 7 && !(environment.IsWindows && major == 10))
             {
                 tried.Add($"{source}: {fullPath} (HIP " +
                     $"{match.Groups[1].Value}.{match.Groups[2].Value}; " +
-                    "requires 7.x)");
+                    (environment.IsWindows ? "requires 7.x or 10.x)" : "requires 7.x)"));
                 return false;
             }
             return true;
@@ -171,14 +176,25 @@ public static class HipccDiscovery
         }
     }
 
+    private static IEnumerable<string> CompilerCandidates(string root, bool isWindows)
+    {
+        yield return Path.Combine(root, "bin", isWindows ? "hipcc.exe" : "hipcc");
+        if (isWindows)
+        {
+            yield return Path.Combine(root, ".venv", "Lib", "site-packages",
+                "_rocm_sdk_devel", "bin", "hipcc.exe");
+        }
+    }
+
     private static Version? ParseDirectoryVersion(string name) =>
-        Version.TryParse(name, out var version) && version.Major == 7
+        Version.TryParse(name, out var version) &&
+            (version.Major == 7 || version.Major == 10)
             ? version
             : null;
 
     private static InvalidOperationException DiscoveryFailure(
         List<string> tried) =>
-        new("No usable HIP 7.x compiler was found. Paths tried:" +
+        new("No usable HIP compiler was found. Paths tried:" +
             Environment.NewLine + string.Join(Environment.NewLine, tried));
 }
 

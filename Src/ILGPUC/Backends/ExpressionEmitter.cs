@@ -741,7 +741,9 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
         var operand = Emit(unary.Value);
 
         // Simple operators (-, ~)
-        var simpleOp = GetUnaryOperator(unary.Kind);
+        var simpleOp = unary.Kind == UnaryArithmeticKind.Not &&
+            unary.Type is PrimitiveType { BasicValueType: BasicValueType.Int1 }
+                ? "!" : GetUnaryOperator(unary.Kind);
         if (simpleOp is not null)
         {
             var inner = Parenthesize(operand, Prec.Unary);

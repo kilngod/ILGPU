@@ -10,47 +10,67 @@
 // ---------------------------------------------------------------------------------------
 
 using System;
-using System.Diagnostics;
+using ILGPU.Util;
+using static ILGPU.Runtime.ROCm.ROCmAPI;
 
 namespace ILGPU.Runtime.ROCm;
 
 /// <summary>
-/// A host-side profiling marker for ROCm streams.
-/// Uses <see cref="Stopwatch"/> timestamps since HIP events are not yet integrated.
+/// A device timing event recorded on its owning HIP stream.
 /// </summary>
 sealed class ROCmProfilingMarker : ProfilingMarker
 {
-    private readonly long _timestamp;
+    private IntPtr eventHandle;
 
-    internal ROCmProfilingMarker(Accelerator accelerator)
-        : base(accelerator)
+    internal ROCmProfilingMarker(ROCmStream stream)
+        : base(stream.Accelerator.AsNotNull())
     {
-        _timestamp = Stopwatch.GetTimestamp();
+        using var binding = stream.BindScoped();
+        ROCmException.ThrowIfFailed(CurrentAPI.EventCreate(out eventHandle));
+        var error = CurrentAPI.EventRecord(eventHandle, stream.StreamHandle);
+        if (error != ROCmError.Success)
+        {
+            CurrentAPI.EventDestroy(eventHandle);
+            eventHandle = IntPtr.Zero;
+            ROCmException.ThrowIfFailed(error);
+        }
     }
 
     /// <inheritdoc/>
     public override void Synchronize()
     {
-        // Host-side marker — nothing to synchronize.
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        using var binding = Accelerator.AsNotNull().BindScoped();
+        ROCmException.ThrowIfFailed(CurrentAPI.EventSynchronize(eventHandle));
     }
 
     /// <inheritdoc/>
     public override TimeSpan MeasureFrom(ProfilingMarker marker)
     {
-        if (marker is not ROCmProfilingMarker startMarker)
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (marker is not ROCmProfilingMarker startMarker ||
+            startMarker.Accelerator != Accelerator)
         {
             throw new ArgumentException(
-                "The profiling marker must be a ROCm profiling marker.",
+                "Both markers must belong to the same ROCm accelerator.",
                 nameof(marker));
         }
 
-        long ticks = _timestamp - startMarker._timestamp;
-        return Stopwatch.GetElapsedTime(0, ticks);
+        ObjectDisposedException.ThrowIf(startMarker.IsDisposed, startMarker);
+        using var binding = Accelerator.AsNotNull().BindScoped();
+        startMarker.Synchronize();
+        Synchronize();
+        ROCmException.ThrowIfFailed(CurrentAPI.EventElapsedTime(
+            out float milliseconds, startMarker.eventHandle, eventHandle));
+        return TimeSpan.FromMilliseconds(milliseconds);
     }
 
     /// <inheritdoc/>
     protected override void DisposeAcceleratorObject(bool disposing)
     {
-        // No native resources to release.
+        if (eventHandle == IntPtr.Zero) return;
+        var error = CurrentAPI.EventDestroy(eventHandle);
+        eventHandle = IntPtr.Zero;
+        if (disposing) ROCmException.ThrowIfFailed(error);
     }
 }

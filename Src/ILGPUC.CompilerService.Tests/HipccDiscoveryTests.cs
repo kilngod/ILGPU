@@ -99,6 +99,28 @@ public class HipccDiscoveryTests
             HipccDiscovery.DiscoverCore(null, true, inputs));
     }
 
+    [Theory]
+    [InlineData("HIP version: 7.17.26434")]
+    [InlineData("HIP version: 10.2.0")]
+    public void NestedWindowsRocm102SdkIsDiscovered(string version)
+    {
+        var installRoot = Path.Combine(s_root, "AMD", "ROCm");
+        var sdkRoot = Path.Combine(installRoot, "10.2");
+        var compiler = Path.Combine(sdkRoot, ".venv", "Lib", "site-packages",
+            "_rocm_sdk_devel", "bin", "hipcc.exe");
+        var inputs = Fake((compiler, version)) with
+        {
+            DirectoryExists = path => path == installRoot,
+            EnumerateDirectories = _ => [sdkRoot],
+        };
+
+        Assert.Equal(compiler, HipccDiscovery.DiscoverCore(null, true, inputs));
+        Assert.Equal(compiler, HipccDiscovery.DiscoverCore(null, true,
+            inputs with { HipPath = sdkRoot }));
+        Assert.Equal(compiler, HipccDiscovery.DiscoverCore(null, true,
+            inputs with { RocmPath = sdkRoot }));
+    }
+
     [Fact]
     public void IncompatibleSdkAndMissingToolReportPathsTried()
     {
