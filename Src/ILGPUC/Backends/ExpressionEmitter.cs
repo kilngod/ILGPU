@@ -134,7 +134,8 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
         {
             Store store => EmitStore(store),
             Barrier => $"{IntrinsicEmitter.EmitBarrier()};",
-            MemoryBarrier => $"{IntrinsicEmitter.EmitMemoryFence()};",
+            MemoryBarrier barrier =>
+                $"{IntrinsicEmitter.EmitMemoryFence(barrier.Kind)};",
             MethodCall call when call.Type is VoidType =>
                 $"{EmitMethodCall(call).Text};",
             // Atomic operations have side effects and must be emitted even

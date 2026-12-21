@@ -290,6 +290,14 @@ sealed class CPUIntrinsicEmitter(int? vectorWidth) : IntrinsicEmitter
     public override string EmitMemoryFence() =>
         "System.Threading.Thread.MemoryBarrier()";
 
+    /// <inheritdoc/>
+    public override string EmitMemoryFence(MemoryBarrierKind kind) => kind switch
+    {
+        MemoryBarrierKind.GroupLevel or MemoryBarrierKind.DeviceLevel or
+            MemoryBarrierKind.SystemLevel => EmitMemoryFence(),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
     #endregion
 
     #region Warp/Wave Primitives

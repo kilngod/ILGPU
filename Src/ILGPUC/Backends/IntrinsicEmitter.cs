@@ -14,6 +14,7 @@
 using ILGPUC.IR;
 using ILGPUC.IR.BasicBlockValues;
 using ILGPUC.IR.PureValues;
+using System;
 
 namespace ILGPUC.Backends;
 
@@ -349,6 +350,19 @@ abstract class IntrinsicEmitter
     /// Emits a memory fence to ensure memory consistency.
     /// </summary>
     public abstract string EmitMemoryFence();
+
+    /// <summary>
+    /// Emits a fence without silently narrowing a requested system scope.
+    /// Existing group/device mappings are retained unless overridden.
+    /// </summary>
+    public virtual string EmitMemoryFence(MemoryBarrierKind kind) => kind switch
+    {
+        MemoryBarrierKind.GroupLevel or MemoryBarrierKind.DeviceLevel =>
+            EmitMemoryFence(),
+        MemoryBarrierKind.SystemLevel => throw new NotSupportedException(
+            "This backend has no admitted system-scope fence mapping."),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
 
     #endregion
 

@@ -337,6 +337,15 @@ sealed class CudaIntrinsicEmitter : IntrinsicEmitter
     /// <inheritdoc/>
     public override string EmitMemoryFence() => "__threadfence()";
 
+    /// <inheritdoc/>
+    public override string EmitMemoryFence(MemoryBarrierKind kind) => kind switch
+    {
+        MemoryBarrierKind.GroupLevel => "__threadfence_block()",
+        MemoryBarrierKind.DeviceLevel => "__threadfence()",
+        MemoryBarrierKind.SystemLevel => "__threadfence_system()",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
     #endregion
 
     #region Warp/Wave Primitives
