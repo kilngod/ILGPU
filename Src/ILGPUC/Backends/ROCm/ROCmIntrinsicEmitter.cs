@@ -274,8 +274,9 @@ sealed class ROCmIntrinsicEmitter(string architecture) : IntrinsicEmitter
         MemoryAddressSpace addressSpace) =>
         type switch
         {
-            ArithmeticBasicValueType.Int32 => $"atomicCAS({ptr}, {compare}, {value})",
-            ArithmeticBasicValueType.Int64 =>
+            ArithmeticBasicValueType.Int32 or ArithmeticBasicValueType.UInt32 =>
+                $"atomicCAS({ptr}, {compare}, {value})",
+            ArithmeticBasicValueType.Int64 or ArithmeticBasicValueType.UInt64 =>
                 $"atomicCAS((unsigned long long*){ptr}, {compare}, {value})",
             _ => throw new NotSupportedException(
                 $"Atomic CAS not supported for type {type} in HIP")

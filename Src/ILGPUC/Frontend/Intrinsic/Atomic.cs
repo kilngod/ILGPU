@@ -46,19 +46,40 @@ partial class Intrinsics
     }
 
     /// <summary>
-    /// Handles atomic ands.
+    /// Handles compare-exchange with ILGPU's target, compare, value ordering.
     /// </summary>
     /// <param name="context">The current invocation context.</param>
     /// <returns>The resulting value.</returns>
     private static Value? Atomic_CompareExchange(ref InvocationContext context)
     {
         var flags = DetermineAtomicFlags(ref context);
-        return context.Builder.CreateAtomicCAS(
+        var target = context.Pull();
+        var compare = context.Pull();
+        var value = context.Pull();
+        var type = value?.Type.BasicValueType;
+        bool floating = type is BasicValueType.Float32 or BasicValueType.Float64;
+        if (floating)
+        {
+            // CAS compares representations, including NaN payloads and the
+            // sign of zero. Reuse integer CAS without a numerical conversion.
+            var integerType = context.ModuleBuilder.GetPrimitiveType(
+                type == BasicValueType.Float32
+                    ? BasicValueType.Int32
+                    : BasicValueType.Int64);
+            target = context.Builder.CreatePointerCast(
+                context.Location, target, integerType);
+            compare = context.Builder.CreateFloatAsIntCast(context.Location, compare);
+            value = context.Builder.CreateFloatAsIntCast(context.Location, value);
+        }
+        var result = context.Builder.CreateAtomicCAS(
             context.Location,
-            context.Pull(),
-            context.Pull(),
-            context.Pull(),
+            target,
+            value,
+            compare,
             flags);
+        return floating
+            ? context.Builder.CreateIntAsFloatCast(context.Location, result)
+            : result;
     }
 
     /// <summary>

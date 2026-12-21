@@ -81,6 +81,36 @@ static class PlatformSupport
     /// </summary>
     internal static class Interlocked
     {
+        /// <summary>Preserves the framework value, comparand argument order.</summary>
+        public static int CompareExchange(
+            ref int target, int value, int comparand) =>
+            Atomic.CompareExchange(ref target, comparand, value);
+
+        /// <summary>Preserves the framework value, comparand argument order.</summary>
+        public static long CompareExchange(
+            ref long target, long value, long comparand) =>
+            Atomic.CompareExchange(ref target, comparand, value);
+
+        /// <summary>Preserves the framework value, comparand argument order.</summary>
+        public static uint CompareExchange(
+            ref uint target, uint value, uint comparand) =>
+            Atomic.CompareExchange(ref target, comparand, value);
+
+        /// <summary>Preserves the framework value, comparand argument order.</summary>
+        public static ulong CompareExchange(
+            ref ulong target, ulong value, ulong comparand) =>
+            Atomic.CompareExchange(ref target, comparand, value);
+
+        /// <summary>Preserves the framework value, comparand argument order.</summary>
+        public static float CompareExchange(
+            ref float target, float value, float comparand) =>
+            Atomic.CompareExchange(ref target, comparand, value);
+
+        /// <summary>Preserves the framework value, comparand argument order.</summary>
+        public static double CompareExchange(
+            ref double target, double value, double comparand) =>
+            Atomic.CompareExchange(ref target, comparand, value);
+
         /// <summary>
         /// Atomically decrements values.
         /// </summary>
