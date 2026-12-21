@@ -412,7 +412,11 @@ sealed class CodePlacement
         BasicBlock earliestBlock)
     {
         // Get the common dominator of all use sites
-        var latestBlock = earliestBlock;
+        // Correct terminator placement without changing ordinary value sinking.
+        BasicBlock? latestBlock = pureValue.Uses.Any(
+            use => use.Target is BasicBlock block && block.Method == Method &&
+                block.TerminationKind == BlockTerminationKind.Conditional)
+            ? null : earliestBlock;
 
         foreach (Use use in pureValue.Uses)
         {
@@ -430,6 +434,11 @@ sealed class CodePlacement
                 else
                     useBlock = bbValue.BasicBlock;
             }
+            else if (use.Target is BasicBlock block && block.Method == Method)
+            {
+                // Branch conditions and return values are uses of the block.
+                useBlock = block;
+            }
             else if (use.Target is PureValue pureUse)
             {
                 // For pure value uses, get the computed placement of the user
@@ -443,8 +452,11 @@ sealed class CodePlacement
                 continue;
             }
 
-            latestBlock = Dominators.GetImmediateCommonDominator(latestBlock, useBlock);
+            latestBlock = latestBlock is null ? useBlock :
+                Dominators.GetImmediateCommonDominator(latestBlock, useBlock);
         }
+
+        if (latestBlock is null) return earliestBlock;
 
         // Ensure we don't place before the earliest valid block
         if (!Dominators.Dominates(earliestBlock, latestBlock))
