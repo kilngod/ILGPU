@@ -90,9 +90,11 @@ public sealed class PersistentLoopRegressionTests
         }
     }
 
-    /// <summary>Claims finite tiles while an inlined helper contains another loop.</summary>
-    internal static void TicketKernel(KernelIndex index, ArrayView<int> workspace,
-        ArrayView<float> output, int tiles)
+    /// <summary>
+    /// Claims finite tiles while an inlined helper contains another loop.
+    /// </summary>
+    internal static void TicketKernel(KernelIndex index,
+        ArrayView<int> workspace, ArrayView<float> output, int tiles)
     {
         for (int attempt = 0; attempt < tiles + 1; ++attempt)
         {
