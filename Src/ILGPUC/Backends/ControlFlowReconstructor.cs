@@ -251,7 +251,11 @@ sealed class ControlFlowReconstructor(Method method)
         var bodyStructure = new ControlFlowStructure();
         bodyStructure.AddBlock(header);
 
-        var exitBlock = loop.Exits.Length > 0 ? loop.Exits[0] : null;
+        // A break target can forward to another exit. Choosing an arbitrary
+        // target can pull the common return into the reconstructed loop body.
+        var exitBlock = loop.Exits.Length > 1
+            ? _postDominators.GetImmediateCommonDominator(loop.Exits.AsSpan())
+            : loop.Exits.Length == 1 ? loop.Exits[0] : null;
         foreach (var succ in header.Successors)
         {
             if (succ != exitBlock && !_processedBlocks.Contains(succ))

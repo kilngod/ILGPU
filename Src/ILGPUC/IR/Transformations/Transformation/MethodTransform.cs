@@ -473,6 +473,16 @@ sealed class MethodTransform :
             }
             else
             {
+                // Constant folding can remove an inlined result's owning
+                // block. A one-input phi is its incoming value; recreating
+                // it in the entry block would give it an invalid predecessor.
+                if (bbv is PhiValue { NumArguments: 1 } singlePhi &&
+                    singlePhi.Arguments[0] != singlePhi)
+                {
+                    var incoming = Rewrite(singlePhi.Arguments[0]);
+                    Replace(oldValue, incoming);
+                    return incoming;
+                }
                 // Block is unreachable or not resolvable — rewrite in entry
                 blockTransform = EntryBuilder
                     .AsNotNullCast<BasicBlockTransform>();

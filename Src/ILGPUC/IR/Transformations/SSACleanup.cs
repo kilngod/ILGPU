@@ -40,12 +40,19 @@ sealed class SSACleanup(TransformationArgs args) :
     {
         var trivialPhis = method.CreateMap<PhiValue, Value>();
 
-        // Process all phi values in the current method
-        method.ForEachValue<PhiValue>(phiValue =>
+        // Replacement chains can expose more trivial inputs without changing
+        // the original use lists. Revisit until no new replacement is found.
+        int previousCount;
+        do
         {
-            if (!trivialPhis.ContainsKey(phiValue))
-                TryDetectTrivialPhi(phiValue, trivialPhis);
-        });
+            previousCount = trivialPhis.Count;
+            method.ForEachValue<PhiValue>(phiValue =>
+            {
+                if (!trivialPhis.ContainsKey(phiValue))
+                    TryDetectTrivialPhi(phiValue, trivialPhis);
+            });
+        }
+        while (trivialPhis.Count != previousCount);
 
         // Store the set of trivial phis for this method
         return trivialPhis;
@@ -68,8 +75,16 @@ sealed class SSACleanup(TransformationArgs args) :
         // Simple and Efficient Construction of Static Single Assignment Form
 
         Value? same = null;
-        foreach (Value argument in phiValue.Arguments)
+        foreach (Value operand in phiValue.Arguments)
         {
+            // Earlier removals can make a nested-loop input equal to this
+            // phi. Resolve them before deciding whether it is trivial;
+            // otherwise mutually dependent replacements can lose their input.
+            Value argument = operand;
+            while (argument is PhiValue phi &&
+                trivialPhis.TryGetValue(phi, out var replacement))
+                argument = replacement;
+
             // Skip self-references and duplicates
             if (same == argument || argument == phiValue)
                 continue;
