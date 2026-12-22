@@ -49,13 +49,18 @@ public abstract class BasicLoopExecutionTests : ExecutionTestBase
             ["5", "5", "5", "5"]);
     }
 
-    [SkippableFact]
-    public async Task NestedLoop_ProducesCorrectOutput()
+    [SkippableTheory]
+    [InlineData(OptimizationLevel.O0)]
+    [InlineData(OptimizationLevel.O1)]
+    [InlineData(OptimizationLevel.O2)]
+    public async Task NestedLoop_ProducesCorrectOutput(
+        OptimizationLevel level)
     {
         await VerifyProgramOutputAsync(
             "TestPrograms/BasicLoop/NestedLoop.cs",
             ["Kernels.NestedLoopKernel"],
-            ["120", "120", "120", "120"]);
+            ["120", "120", "120", "120"],
+            new CompilationProperties(OptimizationLevel: level));
     }
 
     [SkippableFact]
@@ -76,12 +81,17 @@ public abstract class BasicLoopExecutionTests : ExecutionTestBase
             ["15", "15", "15", "15"]);
     }
 
-    [SkippableFact]
-    public async Task LoopWithContinue_ProducesCorrectOutput()
+    [SkippableTheory]
+    [InlineData(OptimizationLevel.O0)]
+    [InlineData(OptimizationLevel.O1)]
+    [InlineData(OptimizationLevel.O2)]
+    public async Task LoopWithContinue_ProducesCorrectOutput(
+        OptimizationLevel level)
     {
         await VerifyProgramOutputAsync(
             "TestPrograms/BasicLoop/LoopWithContinue.cs",
             ["Kernels.LoopWithContinueKernel"],
-            ["25", "25", "25", "25"]);
+            ["25", "25", "25", "25"],
+            new CompilationProperties(OptimizationLevel: level));
     }
 }

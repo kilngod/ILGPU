@@ -32,14 +32,19 @@ public abstract class BasicPhiExecutionTests : ExecutionTestBase
             ["7", "7", "7", "7"]);
     }
 
-    [SkippableFact]
-    public async Task DeepPhi_ProducesCorrectOutput()
+    [SkippableTheory]
+    [InlineData(OptimizationLevel.O0)]
+    [InlineData(OptimizationLevel.O1)]
+    [InlineData(OptimizationLevel.O2)]
+    public async Task DeepPhi_ProducesCorrectOutput(
+        OptimizationLevel level)
     {
-        // value=250: >100, >200, !>300 → result = 3
+        // Check each join and the exact 100/200/300 boundaries.
         await VerifyProgramOutputAsync(
             "TestPrograms/BasicPhi/DeepPhi.cs",
             ["Kernels.DeepPhiKernel"],
-            ["3", "3", "3", "3"]);
+            ["1", "2", "2", "3", "3", "4"],
+            new CompilationProperties(OptimizationLevel: level));
     }
 
     [SkippableFact]

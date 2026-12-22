@@ -13,8 +13,8 @@
 // disable: max_line_length
 // Test program: DeepPhi
 // Kernel with deep nesting requiring multiple phi nodes.
-// value=250: > 100, > 200, !> 300 → result = 3
-// Expected output: 3 3 3 3
+// Values 100, 150, 200, 250, 300, 350 exercise all joins and boundaries.
+// Expected output: 1 2 2 3 3 4
 
 using System;
 using ILGPU;
@@ -58,12 +58,13 @@ static class Program
             .CreateAccelerator(context);
         var stream = accelerator.DefaultStream;
 
-        using var buffer = stream.Allocate1D<int>(4);
-        stream.Launch((Index1D)4, index => Kernels.DeepPhiKernel(index, buffer.View, 250));
-        stream.Synchronize();
-
-        var data = buffer.GetAsArray1D();
-        foreach (var v in data)
-            Console.WriteLine(v);
+        using var buffer = stream.Allocate1D<int>(1);
+        foreach (int value in new[] { 100, 150, 200, 250, 300, 350 })
+        {
+            stream.Launch((Index1D)1, index =>
+                Kernels.DeepPhiKernel(index, buffer.View, value));
+            stream.Synchronize();
+            Console.WriteLine(buffer.GetAsArray1D()[0]);
+        }
     }
 }
