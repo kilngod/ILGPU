@@ -719,6 +719,23 @@ sealed class MethodEmitter(
         }
 
         context.CloseScope();
+        EmitLoopHeaderExitValues(header, placement);
+    }
+
+    /// <summary>
+    /// Materialized header expressions must observe the final header phis.
+    /// Structured for/while conditions are inlined outside the body, so the
+    /// final failed condition skips these assignments (including on zero trips).
+    /// Refresh only pure expressions, in placement order; never replay loads,
+    /// stores, calls or phi updates. Do-while exits have different phi semantics.
+    /// </summary>
+    private void EmitLoopHeaderExitValues(BasicBlock header, CodePlacement placement)
+    {
+        foreach (var value in placement.GetPlacedBlock(header))
+        {
+            if (value is PureValue pureValue)
+                EmitPureValue(pureValue);
+        }
     }
 
     /// <summary>
@@ -768,6 +785,7 @@ sealed class MethodEmitter(
         EmitControlFlow(whileLoop.Body, placement);
         EmitLoopBackEdgePhis(header, whileLoop.Loop);
         context.CloseScope();
+        EmitLoopHeaderExitValues(header, placement);
     }
 
     /// <summary>
