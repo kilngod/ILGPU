@@ -18,7 +18,9 @@ using Xunit.Abstractions;
 
 namespace ILGPUC.Tests.KnownIssues;
 
-/// <summary>Opt-in repro for CPU-001/002 in Docs/ROCm-CPU-Compiler-Followups.md.</summary>
+/// <summary>
+/// Opt-in repro for CPU-001/002 in Docs/ROCm-CPU-Compiler-Followups.md.
+/// </summary>
 public sealed class CpuRuntimeFoldFollowupTests : ExecutionTestBase
 {
     public CpuRuntimeFoldFollowupTests(ITestOutputHelper output)
