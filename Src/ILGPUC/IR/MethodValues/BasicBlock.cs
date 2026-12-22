@@ -559,8 +559,12 @@ sealed partial class BasicBlock(in MethodValueInitializer initializer, string? n
         ref ValueSet<Method, TValue>? set)
         where TValue : Value<Method>
     {
+        ValueSet<Method, PureValue>? visited = null;
         if (ValueUtil<TValue>.IsPureValueOrBase)
+        {
             set ??= Method.CreateSet<TValue>();
+            visited = Method.CreateSet<PureValue>();
+        }
 
         if (ValueUtil<TValue>.IsBasicBlockValueOrBase)
         {
@@ -574,7 +578,8 @@ sealed partial class BasicBlock(in MethodValueInitializer initializer, string? n
                     foreach (var child in value.Values)
                     {
                         if (child is PureValue pureValue)
-                            ForEachValueRecursive(pureValue, set!.Value, callback);
+                            ForEachValueRecursive(
+                                pureValue, set!.Value, visited!.Value, callback);
                     }
                 }
             }
@@ -582,7 +587,8 @@ sealed partial class BasicBlock(in MethodValueInitializer initializer, string? n
             if (ValueUtil<TValue>.IsPureValueOrBase &&
                 TerminationValue is PureValue pureValueTerminator)
             {
-                ForEachValueRecursive(pureValueTerminator, set!.Value, callback);
+                ForEachValueRecursive(
+                    pureValueTerminator, set!.Value, visited!.Value, callback);
             }
         }
         else if (ValueUtil<TValue>.IsPureValueOrBase)
@@ -592,12 +598,14 @@ sealed partial class BasicBlock(in MethodValueInitializer initializer, string? n
                 foreach (var child in value.Values)
                 {
                     if (child is PureValue pureValue)
-                        ForEachValueRecursive(pureValue, set!.Value, callback);
+                        ForEachValueRecursive(
+                            pureValue, set!.Value, visited!.Value, callback);
                 }
             }
 
             if (TerminationValue is PureValue pureValueTerminator)
-                ForEachValueRecursive(pureValueTerminator, set!.Value, callback);
+                ForEachValueRecursive(
+                    pureValueTerminator, set!.Value, visited!.Value, callback);
         }
     }
 
@@ -606,14 +614,20 @@ sealed partial class BasicBlock(in MethodValueInitializer initializer, string? n
     /// </summary>
     /// <param name="pureValue">The pure value to traverse.</param>
     /// <param name="set">The value set to ensure values are visited once.</param>
+    /// <param name="visited">All pure nodes visited, including non-matching types.</param>
     /// <param name="callback">The callback.</param>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void ForEachValueRecursive<TValue>(
         PureValue pureValue,
         ValueSet<Method, TValue> set,
+        ValueSet<Method, PureValue> visited,
         Action<TValue> callback)
         where TValue : Value<Method>
     {
+        // A narrow query (for example GetViewLength) must also deduplicate
+        // non-matching nodes, or a shared scalar DAG expands exponentially.
+        if (!visited.Add(pureValue))
+            return;
         if (pureValue is TValue cast)
         {
             if (!set.Add(cast)) return;
@@ -623,7 +637,7 @@ sealed partial class BasicBlock(in MethodValueInitializer initializer, string? n
         foreach (var value in pureValue.Values)
         {
             if (value is PureValue nestedPureValue)
-                ForEachValueRecursive(nestedPureValue, set, callback);
+                ForEachValueRecursive(nestedPureValue, set, visited, callback);
         }
     }
 
