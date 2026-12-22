@@ -37,6 +37,10 @@
     </Type>
     <Type Name="Warp">
         <Generators Target="Frontend.Intrinsic.Intrinsics">
+            <Generator Name="LoadTransposedBytesGfx12" Target="Warp_LoadTransposedBytesGfx12" />
+            <Generator Name="SparseWmmaBf16F32Wave32Gfx12" Target="Warp_SparseWmmaBf16F32Wave32Gfx12" />
+            <Generator Name="SparseWmmaFp16F32Wave32Gfx12" Target="Warp_SparseWmmaFp16F32Wave32Gfx12" />
+            <Generator Name="PrefetchNextInstructionLineGfx12" Target="Warp_PrefetchNextInstructionLineGfx12" />
             <Generator Name="WmmaE4M3FnE4M3FnF32Wave32Gfx12" Target="Warp_WmmaE4M3FnE4M3FnF32Wave32Gfx12" NumArguments="3" />
             <Generator Name="WmmaE5M2E5M2F32Wave32Gfx12" Target="Warp_WmmaE5M2E5M2F32Wave32Gfx12" NumArguments="3" />
             <Generator Name="WmmaE4M3FnE5M2F32Wave32Gfx12" Target="Warp_WmmaE4M3FnE5M2F32Wave32Gfx12" NumArguments="3" />

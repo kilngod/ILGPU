@@ -180,6 +180,7 @@
                 <PropertyValue Name="SystemLevel" />
             </Property>
         </Value>
+        <Value Type="RocmWarpPrimitive" Implementation="RocmWarpPrimitive" />
         <Value Type="Load" Implementation="Load" />
         <Value Type="Store" Implementation="Store" />
         <Value Type="Phi" Implementation="PhiValue" />

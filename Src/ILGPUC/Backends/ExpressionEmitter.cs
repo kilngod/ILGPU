@@ -11,6 +11,7 @@
 
 
 using System;
+using System.Linq;
 using System.Globalization;
 using System.Text;
 using ILGPUC.IR;
@@ -123,6 +124,15 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
         finally { _forceInline = false; }
     }
 
+    private string EmitRocmWarpPrimitive(RocmWarpPrimitive wave)
+    {
+        var values = wave.Values.ToArray();
+        return IntrinsicEmitter.EmitRocmWarpPrimitive(wave.Operation,
+            typeEmitter.GetTypeName(wave.Type),
+            values.Select(v => typeEmitter.GetTypeName(v.Type)).ToArray(),
+            values.Select(v => Emit(v).Text).ToArray());
+    }
+
     private bool _forceInline;
 
     /// <summary>
@@ -132,6 +142,7 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
     {
         return value switch
         {
+            RocmWarpPrimitive wave => EmitRocmWarpPrimitive(wave) + ";",
             Store store => EmitStore(store),
             Barrier => $"{IntrinsicEmitter.EmitBarrier()};",
             MemoryBarrier barrier =>
@@ -248,6 +259,7 @@ sealed class ExpressionEmitter(GenerationContext context, TypeEmitter typeEmitte
             GenericAtomic atomic => EmitAtomicOperation(atomic),
             AtomicCAS cas => EmitAtomicCAS(cas),
             Shuffle shuffle => EmitShuffle(shuffle),
+            RocmWarpPrimitive wave => new Emitted(EmitRocmWarpPrimitive(wave), Prec.Postfix),
             WmmaF32Wave32 wmma => new Emitted(
                 IntrinsicEmitter.EmitWmmaF32Wave32(
                     wmma.Variant,

@@ -30,6 +30,10 @@ namespace ILGPUC.Backends;
 /// </remarks>
 abstract class IntrinsicEmitter
 {
+    public virtual string EmitRocmWarpPrimitive(RocmWarpOperation operation,
+        string resultType, string[] operandTypes, string[] operands) =>
+        throw new NotSupportedException("ROCm wave primitive requires gfx1201.");
+
     public virtual string EmitWmmaF32Wave32(
         WmmaVariant variant,
         int inputSlots,

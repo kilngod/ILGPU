@@ -128,18 +128,22 @@ sealed class CompilationHelper : DisposeBase
     public CodeGenerationResult GenerateBackendCode(
         MethodInfo method,
         BackendType backend,
-        CompilationProperties? props = null)
+        CompilationProperties? props = null) =>
+        GenerateBackendCode(method, CreateBackend(backend), props);
+
+    /// <summary>Generates source for an explicitly selected architecture.</summary>
+    public CodeGenerationResult GenerateBackendCode(MethodInfo method,
+        Backend backend, CompilationProperties? props = null)
     {
         var properties = props ?? new CompilationProperties();
-        var rawModule = CompileToModule(method, properties, backend);
+        var rawModule = CompileToModule(method, properties, backend.BackendType);
 
         // Apply global optimizations
         var optTransformer = properties.OptimizationLevel.CreateTransformer();
         var optimizedModule = optTransformer.Apply(properties, _typeManager, rawModule);
 
         // Generate code
-        var backendInstance = CreateBackend(backend);
-        return backendInstance.GenerateCode(properties, _typeManager, optimizedModule);
+        return backend.GenerateCode(properties, _typeManager, optimizedModule);
     }
 
     /// <summary>

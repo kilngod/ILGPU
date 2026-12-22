@@ -26,6 +26,47 @@ namespace ILGPUC.Backends.ROCm;
 /// </summary>
 sealed class ROCmIntrinsicEmitter(string architecture) : IntrinsicEmitter
 {
+    public override string EmitRocmWarpPrimitive(RocmWarpOperation operation,
+        string resultType, string[] operandTypes, string[] operands)
+    {
+        if (architecture.Split(':')[0] != "gfx1201")
+            throw new NotSupportedException("ROCm wave primitive requires gfx1201.");
+        static string Slots(string value, int count) => string.Join(", ",
+            Enumerable.Range(0, count).Select(i =>
+                value + "." + StructureType.GetFieldName(i)));
+        if (operation == RocmWarpOperation.TransposeBytes)
+            return "([](int* p) { using I2 = int [[clang::ext_vector_type(2)]]; " +
+                "auto g = reinterpret_cast<__attribute__((address_space(1))) I2*>(" +
+                "reinterpret_cast<uintptr_t>(p)); " +
+                "I2 v = __builtin_amdgcn_global_load_tr_b64_v2i32(g); " +
+                $"return {resultType}{{v[0], v[1]}}; }})({operands[0]})";
+        if (operation == RocmWarpOperation.PrefetchNextLine)
+            return "([]() { unsigned saved; asm volatile(\"" +
+                ".p2align 7\\ns_getreg_b32 %0, hwreg(1, 24, 1)\\n\\t" +
+                "s_setreg_imm32_b32 hwreg(1, 24, 1), 1\\n\\t" +
+                ".Lck_site%=: s_prefetch_inst_pc_rel " +
+                "108, null, 0\\n\\t" +
+                ".p2align 7\\n.Lck_target%=:\\n.rept 32\\ns_nop 0\\n.endr\\n" +
+                "s_setreg_b32 hwreg(1, 24, 1), %0\" : \"=&s\"(saved) : : \"memory\"); })()";
+        string suffix = operation == RocmWarpOperation.SparseBf16 ? "bf16" : "f16";
+        string av = suffix == "bf16" ? "av" : "__builtin_bit_cast(H8, av)";
+        string bv = suffix == "bf16" ? "bv" : "__builtin_bit_cast(H16, bv)";
+        return $"([]({operandTypes[0]} a, {operandTypes[1]} b, " +
+            $"{resultType} c, int metadata) {{ " +
+            "using S8 = short [[clang::ext_vector_type(8)]]; " +
+            "using S16 = short [[clang::ext_vector_type(16)]]; " +
+            "using H8 = _Float16 [[clang::ext_vector_type(8)]]; " +
+            "using H16 = _Float16 [[clang::ext_vector_type(16)]]; " +
+            "using F8 = float [[clang::ext_vector_type(8)]]; " +
+            $"S8 av{{{Slots("a", 8)}}}; S16 bv{{{Slots("b", 16)}}}; " +
+            $"F8 cv{{{Slots("c", 8)}}}; " +
+            $"F8 d = __builtin_amdgcn_swmmac_f32_16x16x32_{suffix}_w32(" +
+            $"{av}, {bv}, cv, metadata); " +
+            $"return {resultType}{{" + string.Join(", ",
+                Enumerable.Range(0, 8).Select(i => $"d[{i}]")) +
+            $"}}; }})({string.Join(", ", operands)})";
+    }
+
     public override string EmitWmmaF32Wave32(
         WmmaVariant variant,
         int inputSlots,
