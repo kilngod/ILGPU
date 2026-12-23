@@ -36,6 +36,7 @@ sealed class MethodEmitter(
     /// Tracks the current loop being emitted, for break detection.
     /// </summary>
     private LoopStatement? _currentLoop;
+    private string? _normalLoopExitFlag;
 
     /// <summary>
     /// Emits method declarations (forward declarations).
@@ -551,6 +552,8 @@ sealed class MethodEmitter(
             {
                 // Emit phi transitions for the exit block
                 EmitStructuredPhiTransitions(sourceBlock, succ);
+                if (_normalLoopExitFlag is not null)
+                    context.WriteLine($"{_normalLoopExitFlag} = false;");
                 context.WriteLine("break;");
                 return;
             }
@@ -629,7 +632,9 @@ sealed class MethodEmitter(
     private void EmitLoopStatement(LoopStatement loopStmt, CodePlacement placement)
     {
         var previousLoop = _currentLoop;
+        var previousNormalExitFlag = _normalLoopExitFlag;
         _currentLoop = loopStmt;
+        _normalLoopExitFlag = null;
 
         switch (loopStmt)
         {
@@ -655,6 +660,7 @@ sealed class MethodEmitter(
         }
 
         _currentLoop = previousLoop;
+        _normalLoopExitFlag = previousNormalExitFlag;
     }
 
     /// <summary>
@@ -689,6 +695,24 @@ sealed class MethodEmitter(
         // Emit initial values for non-induction header phis before the loop
         var header = forLoop.Loop.Headers[0];
         EmitLoopPhiInitializers(header, forLoop.Loop, inductionVar.Phi);
+        var normalExits = new List<BasicBlock>();
+        if (context.LanguageConfig is ROCm.ROCmLanguageConfiguration)
+        {
+            foreach (var exit in header.Successors)
+            {
+                if (forLoop.Loop.AllMembers.Contains(exit)) continue;
+                bool hasIncoming = false;
+                foreach (var phi in exit.PhiValues)
+                    for (int i = 0; i < phi.NumArguments; ++i)
+                        hasIncoming |= phi.Sources[i] == header;
+                if (hasIncoming) normalExits.Add(exit);
+            }
+        }
+        if (normalExits.Count > 0)
+        {
+            _normalLoopExitFlag = context.GetValueName(header) + "_normal_exit";
+            context.WriteLine($"bool {_normalLoopExitFlag} = true;");
+        }
 
         context.WriteLine($"for ({varName} = {initial}; {condition}; {increment})");
         context.OpenScope();
@@ -720,6 +744,16 @@ sealed class MethodEmitter(
 
         context.CloseScope();
         EmitLoopHeaderExitValues(header, placement);
+        // Do not re-evaluate the loop condition here: it may read memory.
+        // Only normal exhaustion takes the header's outgoing phi edge.
+        if (normalExits.Count > 0)
+        {
+            context.WriteLine($"if ({_normalLoopExitFlag})");
+            context.OpenScope();
+            foreach (var exit in normalExits)
+                EmitStructuredPhiTransitions(header, exit);
+            context.CloseScope();
+        }
     }
 
     /// <summary>

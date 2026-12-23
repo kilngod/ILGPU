@@ -34,6 +34,80 @@ sealed class ROCmIntrinsicEmitter(string architecture) : IntrinsicEmitter
         static string Slots(string value, int count) => string.Join(", ",
             Enumerable.Range(0, count).Select(i =>
                 value + "." + StructureType.GetFieldName(i)));
+        if (operation == RocmWarpOperation.LoadAcquireSystem)
+            return $"__hip_atomic_load({operands[0]}, __ATOMIC_ACQUIRE, " +
+                "__HIP_MEMORY_SCOPE_SYSTEM)";
+        if (operation == RocmWarpOperation.StoreReleaseSystem)
+            return $"__hip_atomic_store({operands[0]}, {operands[1]}, " +
+                "__ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_SYSTEM)";
+        if (operation == RocmWarpOperation.LoadAcquireAgent)
+            return $"__hip_atomic_load({operands[0]}, __ATOMIC_ACQUIRE, " +
+                "__HIP_MEMORY_SCOPE_AGENT)";
+        if (operation == RocmWarpOperation.StoreReleaseAgent)
+            return $"__hip_atomic_store({operands[0]}, {operands[1]}, " +
+                "__ATOMIC_RELEASE, __HIP_MEMORY_SCOPE_AGENT)";
+        if (operation is RocmWarpOperation.PrefetchNamed or
+            RocmWarpOperation.PrefetchTarget)
+            return EmitNamedPrefetch(operation, operands);
+        string? sparseFp8 = operation switch
+        {
+            RocmWarpOperation.SparseE4M3E4M3 => "fp8_fp8",
+            RocmWarpOperation.SparseE4M3E5M2 => "fp8_bf8",
+            RocmWarpOperation.SparseE5M2E4M3 => "bf8_fp8",
+            RocmWarpOperation.SparseE5M2E5M2 => "bf8_bf8",
+            _ => null,
+        };
+        if (sparseFp8 is not null)
+            return $"([]({operandTypes[0]} a, {operandTypes[1]} b, " +
+                $"{resultType} c, int m) {{ " +
+                "using I2 = int [[clang::ext_vector_type(2)]]; " +
+                "using I4 = int [[clang::ext_vector_type(4)]]; " +
+                "using F8 = float [[clang::ext_vector_type(8)]]; " +
+                $"I2 av{{{Slots("a", 2)}}}; I4 bv{{{Slots("b", 4)}}}; " +
+                $"F8 cv{{{Slots("c", 8)}}}; " +
+                $"F8 d = __builtin_amdgcn_swmmac_f32_16x16x32_{sparseFp8}_w32(" +
+                "av, bv, cv, m); " +
+                $"return {resultType}{{" + string.Join(", ",
+                    Enumerable.Range(0, 8).Select(i => $"d[{i}]")) +
+                $"}}; }})({string.Join(", ", operands)})";
+        if (operation == RocmWarpOperation.SparseInt8)
+            return $"([]({operandTypes[0]} a, {operandTypes[1]} b, " +
+                $"{resultType} c, int m) {{ " +
+                "using I2 = int [[clang::ext_vector_type(2)]]; " +
+                "using I4 = int [[clang::ext_vector_type(4)]]; " +
+                "using I8 = int [[clang::ext_vector_type(8)]]; " +
+                "using B8 = signed char [[clang::ext_vector_type(8)]]; " +
+                "using B16 = signed char [[clang::ext_vector_type(16)]]; " +
+                $"I2 av{{{Slots("a", 2)}}}; I4 bv{{{Slots("b", 4)}}}; " +
+                $"I8 cv{{{Slots("c", 8)}}}; " +
+                "I8 d = __builtin_amdgcn_swmmac_i32_16x16x32_iu8_w32(" +
+                "true, __builtin_bit_cast(B8, av), true, " +
+                "__builtin_bit_cast(B16, bv), cv, m, false); " +
+                $"return {resultType}{{" + string.Join(", ",
+                    Enumerable.Range(0, 8).Select(i => $"d[{i}]")) +
+                $"}}; }})({string.Join(", ", operands)})";
+        if (operation == RocmWarpOperation.SparseInt4)
+            return $"([](int a, {operandTypes[1]} b, {resultType} c, int m) {{ " +
+                "using I2 = int [[clang::ext_vector_type(2)]]; " +
+                "using I8 = int [[clang::ext_vector_type(8)]]; " +
+                $"I2 bv{{{Slots("b", 2)}}}; I8 cv{{{Slots("c", 8)}}}; " +
+                "I8 d = __builtin_amdgcn_swmmac_i32_16x16x32_iu4_w32(" +
+                "true, a, true, bv, cv, m, false); " +
+                $"return {resultType}{{" + string.Join(", ",
+                    Enumerable.Range(0, 8).Select(i => $"d[{i}]")) +
+                $"}}; }})({string.Join(", ", operands)})";
+        if (operation == RocmWarpOperation.Dot4Int8)
+            return $"__builtin_amdgcn_sudot4(true, {operands[0]}, " +
+                $"true, {operands[1]}, {operands[2]}, false)";
+        if (operation == RocmWarpOperation.DenseInt4)
+            return $"([](int a, int b, {resultType} c) {{ " +
+                "using I8 = int [[clang::ext_vector_type(8)]]; " +
+                $"I8 cv{{{Slots("c", 8)}}}; " +
+                "I8 d = __builtin_amdgcn_wmma_i32_16x16x16_iu4_w32_gfx12(" +
+                "true, a, true, b, cv, false); " +
+                $"return {resultType}{{" + string.Join(", ",
+                    Enumerable.Range(0, 8).Select(i => $"d[{i}]")) +
+                $"}}; }})({string.Join(", ", operands)})";
         if (operation == RocmWarpOperation.TransposeBytes)
             return "([](int* p) { using I2 = int [[clang::ext_vector_type(2)]]; " +
                 "auto g = reinterpret_cast<__attribute__((address_space(1))) I2*>(" +
@@ -48,6 +122,29 @@ sealed class ROCmIntrinsicEmitter(string architecture) : IntrinsicEmitter
                 "108, null, 0\\n\\t" +
                 ".p2align 7\\n.Lck_target%=:\\n.rept 32\\ns_nop 0\\n.endr\\n" +
                 "s_setreg_b32 hwreg(1, 24, 1), %0\" : \"=&s\"(saved) : : \"memory\"); })()";
+        if (operation is RocmWarpOperation.SparseFp16Acc16 or
+            RocmWarpOperation.SparseBf16Acc16)
+        {
+            bool bf16 = operation == RocmWarpOperation.SparseBf16Acc16;
+            string kind = bf16 ? "bf16" : "f16";
+            string av16 = bf16 ? "av" : "__builtin_bit_cast(H8, av)";
+            string bv16 = bf16 ? "bv" : "__builtin_bit_cast(H16, bv)";
+            string cv16 = bf16 ? "cv" : "__builtin_bit_cast(H8, cv)";
+            return $"([]({operandTypes[0]} a, {operandTypes[1]} b, " +
+                $"{resultType} c, int m) {{ " +
+                "using S8 = short [[clang::ext_vector_type(8)]]; " +
+                "using S16 = short [[clang::ext_vector_type(16)]]; " +
+                "using H8 = _Float16 [[clang::ext_vector_type(8)]]; " +
+                "using H16 = _Float16 [[clang::ext_vector_type(16)]]; " +
+                $"S8 av{{{Slots("a", 8)}}}; S16 bv{{{Slots("b", 16)}}}; " +
+                $"S8 cv{{{Slots("c", 8)}}}; " +
+                "S8 d = __builtin_bit_cast(S8, " +
+                $"__builtin_amdgcn_swmmac_{kind}_16x16x32_{kind}_w32(" +
+                $"{av16}, {bv16}, {cv16}, m)); " +
+                $"return {resultType}{{" + string.Join(", ",
+                    Enumerable.Range(0, 8).Select(i => $"d[{i}]")) +
+                $"}}; }})({string.Join(", ", operands)})";
+        }
         string suffix = operation == RocmWarpOperation.SparseBf16 ? "bf16" : "f16";
         string av = suffix == "bf16" ? "av" : "__builtin_bit_cast(H8, av)";
         string bv = suffix == "bf16" ? "bv" : "__builtin_bit_cast(H16, bv)";
@@ -65,6 +162,34 @@ sealed class ROCmIntrinsicEmitter(string architecture) : IntrinsicEmitter
             $"return {resultType}{{" + string.Join(", ",
                 Enumerable.Range(0, 8).Select(i => $"d[{i}]")) +
             $"}}; }})({string.Join(", ", operands)})";
+    }
+
+    private static string EmitNamedPrefetch(RocmWarpOperation operation,
+        string[] args)
+    {
+        static int Constant(string value, int min, int max)
+        {
+            if (!int.TryParse(value, out int result) || result < min || result > max)
+                throw new NotSupportedException("Prefetch arguments must be bounded constants.");
+            return result;
+        }
+        int id = Constant(args[0], 0, 1023);
+        if (operation == RocmWarpOperation.PrefetchTarget)
+            return "asm volatile(\".p2align 7\\n.local __ilgpu_pf_target_" + id +
+                "\\n__ilgpu_pf_target_" + id + ":\" : : : \"memory\")";
+        int lines = Constant(args[1], 1, 32);
+        int offset = Constant(args[2], -128, 127);
+        string direction = args[3] is "true" or "1" ? "b" :
+            args[3] is "false" or "0" ? "f" :
+            throw new NotSupportedException("Prefetch direction must be constant.");
+        int site = Constant(args[4], 0, 1023);
+        string label = $"__ilgpu_pf_site_{id}_{lines}_" +
+            (offset < 0 ? "m" + -offset : offset.ToString()) + $"_{direction}_{site}";
+        return "([]() { unsigned saved; asm volatile(\"" +
+            "s_getreg_b32 %0, hwreg(1,24,1)\\n\\t" +
+            "s_setreg_imm32_b32 hwreg(1,24,1), 1\\n.local " + label +
+            "\\n" + label + ": s_prefetch_inst_pc_rel 0, null, " + (lines - 1) +
+            "\\n\\ts_setreg_b32 hwreg(1,24,1), %0\" : \"=&s\"(saved) : : \"memory\"); })()";
     }
 
     public override string EmitWmmaF32Wave32(

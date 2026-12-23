@@ -52,6 +52,14 @@
     </Type>
     <Type Name="Atomic">
         <Generators Target="Frontend.Intrinsic.Intrinsics">
+            <Generator Name="LoadAcquireSystemGfx12"
+                Target="Atomic_LoadAcquireSystemGfx12" />
+            <Generator Name="StoreReleaseSystemGfx12"
+                Target="Atomic_StoreReleaseSystemGfx12" />
+            <Generator Name="LoadAcquireDeviceGfx12"
+                Target="Atomic_LoadAcquireDeviceGfx12" />
+            <Generator Name="StoreReleaseDeviceGfx12"
+                Target="Atomic_StoreReleaseDeviceGfx12" />
             <Generator Name="Add" Target="Atomic_Operation" Arguments="GenericAtomicKind.Add" />
             <Generator Name="And" Target="Atomic_Operation" Arguments="GenericAtomicKind.And" />
             <Generator Name="Exchange" Target="Atomic_Operation"

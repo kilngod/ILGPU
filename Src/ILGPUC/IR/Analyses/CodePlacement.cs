@@ -473,6 +473,12 @@ sealed class CodePlacement
     {
         // Process blocks in reverse post order
         var placedSet = Method.CreateSet<BasicBlockValue>();
+        // A phi may reference a later back-edge instruction. It is not an
+        // orphan merely because reverse-postorder has not visited its owner.
+        var linkedValues = Method.CreateSet<BasicBlockValue>();
+        foreach (var owner in Method.Blocks)
+            foreach (var value in owner.BasicBlockValues)
+                linkedValues.Add(value);
         foreach (var block in Method.Blocks)
         {
             // Estimate capacity: original values + some pure values
@@ -481,7 +487,7 @@ sealed class CodePlacement
             _blockMap.Add(block, placedBlock);
 
             // Place all values for this block
-            PlaceBlockValues(block, placedBlock, placedSet);
+            PlaceBlockValues(block, placedBlock, placedSet, linkedValues);
         }
     }
 
@@ -491,11 +497,13 @@ sealed class CodePlacement
     /// <param name="block">The source basic block.</param>
     /// <param name="placedBlock">The target placed block.</param>
     /// <param name="placedSet">The set of placed basic block values.</param>
+    /// <param name="linkedValues">Instructions retained in block chains.</param>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void PlaceBlockValues(
         BasicBlock block,
         PlacedBlock placedBlock,
-        ValueSet<Method, BasicBlockValue> placedSet)
+        ValueSet<Method, BasicBlockValue> placedSet,
+        ValueSet<Method, BasicBlockValue> linkedValues)
     {
         // Process all basic block values from the chain
         foreach (var bbValue in block.BasicBlockValues)
@@ -531,7 +539,7 @@ sealed class CodePlacement
             for (int i = 0; i < phi.NumArguments; i++)
             {
                 if (phi.Arguments[i] is BasicBlockValue bbArg
-                    && !placedSet.Contains(bbArg))
+                    && !placedSet.Contains(bbArg) && !linkedValues.Contains(bbArg))
                 {
                     PlaceOrphanedValue(bbArg, block, placedBlock, placedSet);
                 }

@@ -205,6 +205,25 @@ public sealed class HipccCompiler : CompilerBase
                 }
             }
 
+            if (request.SourceCode.Contains("__ilgpu_pf_", StringComparison.Ordinal))
+            {
+                try
+                {
+                    var image = await File.ReadAllBytesAsync(codeObjectFile, ct)
+                        .ConfigureAwait(false);
+                    var proof = RocmInstructionPrefetch.Resolve(image);
+                    await File.WriteAllBytesAsync(codeObjectFile, image, ct)
+                        .ConfigureAwait(false);
+                    stdout += Environment.NewLine + proof;
+                }
+                catch (Exception ex) when (ex is InvalidDataException or
+                    OverflowException or FormatException)
+                {
+                    return Failure(stdout, stderr + Environment.NewLine + ex.Message,
+                        -1, request.OutputType);
+                }
+            }
+
             var output = Base64EncodeFile(codeObjectFile);
 
             return new CompilationResult

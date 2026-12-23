@@ -20,6 +20,22 @@ enum RocmWarpOperation
     SparseBf16,
     SparseFp16,
     PrefetchNextLine,
+    DenseInt4,
+    Dot4Int8,
+    SparseInt4,
+    SparseInt8,
+    PrefetchNamed,
+    PrefetchTarget,
+    LoadAcquireAgent,
+    StoreReleaseAgent,
+    LoadAcquireSystem,
+    StoreReleaseSystem,
+    SparseE4M3E4M3,
+    SparseE4M3E5M2,
+    SparseE5M2E4M3,
+    SparseE5M2E5M2,
+    SparseFp16Acc16,
+    SparseBf16Acc16,
 }
 
 /// <summary>

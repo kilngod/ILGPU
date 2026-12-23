@@ -31,6 +31,9 @@
     <Import Name="hipStreamDestroy">
         <Parameter Name="stream" Type="IntPtr" />
     </Import>
+    <Import Name="hipStreamQuery">
+        <Parameter Name="stream" Type="IntPtr" />
+    </Import>
     <Import Name="hipStreamSynchronize">
         <Parameter Name="stream" Type="IntPtr" />
     </Import>
@@ -86,6 +89,15 @@
         <Parameter Name="ptr" Type="IntPtr" Flags="Out" />
         <Parameter Name="size" Type="IntPtr" />
         <Parameter Name="flags" Type="uint" />
+    </Import>
+    <Import Name="hipHostGetDevicePointer">
+        <Parameter Name="device" Type="IntPtr" Flags="Out" />
+        <Parameter Name="host" Type="IntPtr" />
+        <Parameter Name="flags" Type="uint" />
+    </Import>
+    <Import Name="hipHostGetFlags">
+        <Parameter Name="flags" Type="uint" Flags="Out" />
+        <Parameter Name="host" Type="IntPtr" />
     </Import>
     <Import Name="hipHostFree">
         <Parameter Name="ptr" Type="IntPtr" />

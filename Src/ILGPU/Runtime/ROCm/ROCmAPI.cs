@@ -49,6 +49,9 @@ public enum ROCmError
     /// An unspecified error.
     /// </summary>
     Unknown = 999,
+
+    /// <summary>Asynchronous work has not completed.</summary>
+    NotReady = 600,
 }
 
 /// <summary>
@@ -105,6 +108,8 @@ public enum HipDeviceAttributeKind
     Integrated = 16,
     /// <summary>Whether the device can map host memory.</summary>
     CanMapHostMemory = 3,
+    /// <summary>Native atomics across the host/device link.</summary>
+    HostNativeAtomicSupported = 15,
     /// <summary>Compute mode.</summary>
     ComputeMode = 6,
     /// <summary>Maximum threads per multiprocessor.</summary>
@@ -255,6 +260,9 @@ unsafe partial class ROCmAPI
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ROCmError StreamDestroy(IntPtr stream) =>
         hipStreamDestroy(stream);
+
+    /// <summary>Queries completion without waiting; HIP may submit queued work.</summary>
+    public ROCmError StreamQuery(IntPtr stream) => hipStreamQuery(stream);
 
     /// <summary>
     /// Synchronizes a HIP stream (waits for all operations to complete).
@@ -466,6 +474,14 @@ unsafe partial class ROCmAPI
 
     /// <summary>Releases HIP page-locked host memory.</summary>
     public ROCmError HostFree(IntPtr ptr) => hipHostFree(ptr);
+
+    /// <summary>Resolves a HIP mapped host allocation to its device address.</summary>
+    public ROCmError HostGetDevicePointer(out IntPtr device, IntPtr host) =>
+        hipHostGetDevicePointer(out device, host, 0);
+
+    /// <summary>Returns the flags of a HIP host allocation.</summary>
+    public ROCmError HostGetFlags(out uint flags, IntPtr host) =>
+        hipHostGetFlags(out flags, host);
 
     /// <summary>
     /// Copies memory between host and device asynchronously.

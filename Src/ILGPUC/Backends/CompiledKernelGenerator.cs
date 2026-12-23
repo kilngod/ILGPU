@@ -902,9 +902,22 @@ sealed class CompiledKernelGenerator : DisposeBase
                     else
                     {
                         var argElemType = GetElementTypeName(viewType);
+                        // IR normalizes unsigned integers to signed storage.
+                        // Marshal the unchanged pointer/element count rather
+                        // than requiring ArrayView<ulong> -> ArrayView<long>.
+                        var launchType = param.LaunchTypeName ?? string.Empty;
+                        var genericStart = launchType.IndexOf(
+                            '<', StringComparison.Ordinal);
+                        var source = genericStart > 0 && launchType[..genericStart]
+                            .EndsWith("ArrayView1D", StringComparison.Ordinal)
+                            ? $"{param.Name}.AsContiguous()"
+                            : param.Name;
                         WriteLine(
-                            $"args.{param.Name} = " +
-                            $"new ViewImplementation<{argElemType}>({param.Name});");
+                            $"args.{param.Name} = {param.Name}.IsValid" +
+                            $" ? new ViewImplementation<{argElemType}>(" +
+                            $"Unsafe.AsPointer(ref {source}" +
+                            $".LoadEffectiveAddress()), {param.Name}.Length)" +
+                            $" : default(ViewImplementation<{argElemType}>);");
                     }
                     break;
 

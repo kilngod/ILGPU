@@ -37,6 +37,27 @@
     </Type>
     <Type Name="Warp">
         <Generators Target="Frontend.Intrinsic.Intrinsics">
+            <Generator Name="PrefetchInstructionsGfx12"
+                Target="Warp_PrefetchInstructionsGfx12" />
+            <Generator Name="MarkInstructionTargetGfx12"
+                Target="Warp_MarkInstructionTargetGfx12" />
+            <Generator Name="SparseWmmaFp16F16Wave32Gfx12"
+                Target="Warp_SparseWmmaFp16F16Wave32Gfx12" />
+            <Generator Name="SparseWmmaBf16Bf16Wave32Gfx12"
+                Target="Warp_SparseWmmaBf16Bf16Wave32Gfx12" />
+            <Generator Name="SparseWmmaE4M3E4M3F32Wave32Gfx12"
+                Target="Warp_SparseWmmaE4M3E4M3F32Wave32Gfx12" />
+            <Generator Name="SparseWmmaE4M3E5M2F32Wave32Gfx12"
+                Target="Warp_SparseWmmaE4M3E5M2F32Wave32Gfx12" />
+            <Generator Name="SparseWmmaE5M2E4M3F32Wave32Gfx12"
+                Target="Warp_SparseWmmaE5M2E4M3F32Wave32Gfx12" />
+            <Generator Name="SparseWmmaE5M2E5M2F32Wave32Gfx12"
+                Target="Warp_SparseWmmaE5M2E5M2F32Wave32Gfx12" />
+            <Generator Name="SparseWmmaInt8I32Wave32Gfx12"
+                Target="Warp_SparseWmmaInt8I32Wave32Gfx12" />
+            <Generator Name="SparseWmmaInt4I32Wave32Gfx12" Target="Warp_SparseWmmaInt4I32Wave32Gfx12" />
+            <Generator Name="Dot4Int8WrapGfx12" Target="Warp_Dot4Int8WrapGfx12" />
+            <Generator Name="WmmaInt4I32Wave32Gfx12" Target="Warp_WmmaInt4I32Wave32Gfx12" />
             <Generator Name="LoadTransposedBytesGfx12" Target="Warp_LoadTransposedBytesGfx12" />
             <Generator Name="SparseWmmaBf16F32Wave32Gfx12" Target="Warp_SparseWmmaBf16F32Wave32Gfx12" />
             <Generator Name="SparseWmmaFp16F32Wave32Gfx12" Target="Warp_SparseWmmaFp16F32Wave32Gfx12" />

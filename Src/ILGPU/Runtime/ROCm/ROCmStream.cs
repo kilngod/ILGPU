@@ -79,6 +79,21 @@ public sealed class ROCmStream : AcceleratorStream
         return new ROCmCompletionEvent(this);
     }
 
+    /// <summary>
+    /// Queries this stream without waiting. HIP may submit buffered work during
+    /// this call. False means pending work, not failure or a visibility fence.
+    /// The caller must still complete work before resetting or freeing storage.
+    /// </summary>
+    public bool QueryCompletion()
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        using var binding = this.BindScoped();
+        var status = CurrentAPI.StreamQuery(_streamHandle);
+        if (status == ROCmError.NotReady) return false;
+        ROCmException.ThrowIfFailed(status);
+        return true;
+    }
+
     /// <inheritdoc/>
     public override void Synchronize()
     {
