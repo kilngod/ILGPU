@@ -72,7 +72,7 @@ sealed class ControlFlowReconstructor(Method method)
         // Check if this block is a loop header
         if (_loops.TryGetLoop(block, out var loop) && loop.Headers.Contains(block))
         {
-            ReconstructLoop(loop, structure);
+            ReconstructLoop(loop, structure, exitBlock);
             return;
         }
 
@@ -201,7 +201,8 @@ sealed class ControlFlowReconstructor(Method method)
     /// </summary>
     private void ReconstructIrreducibleRegion(
         Loops<ReversePostOrder<BasicBlock>, Forwards>.Node loop,
-        ControlFlowStructure structure)
+        ControlFlowStructure structure,
+        BasicBlock? regionExitBlock)
     {
         // Mark all members processed
         var regionSet = method.CreateSet<BasicBlock>();
@@ -223,7 +224,7 @@ sealed class ControlFlowReconstructor(Method method)
 
         // Continue with exit blocks
         foreach (var exitBlock in loop.Exits)
-            ReconstructBlock(exitBlock, structure);
+            ReconstructBlock(exitBlock, structure, regionExitBlock);
     }
 
     /// <summary>
@@ -231,12 +232,13 @@ sealed class ControlFlowReconstructor(Method method)
     /// </summary>
     private void ReconstructLoop(
         Loops<ReversePostOrder<BasicBlock>, Forwards>.Node loop,
-        ControlFlowStructure structure)
+        ControlFlowStructure structure,
+        BasicBlock? regionExitBlock)
     {
         // Irreducible loops (multi-header) cannot be mapped to structured control flow
         if (loop.Headers.Length > 1)
         {
-            ReconstructIrreducibleRegion(loop, structure);
+            ReconstructIrreducibleRegion(loop, structure, regionExitBlock);
             return;
         }
 
@@ -266,9 +268,10 @@ sealed class ControlFlowReconstructor(Method method)
         var loopStmt = ClassifyLoop(loop, header, bodyStructure);
         structure.AddStatement(loopStmt);
 
-        // Continue after the loop
+        // Preserve the enclosing region boundary. A loop nested in a branch
+        // must not consume that branch's merge (including barriers/stores).
         if (exitBlock != null)
-            ReconstructBlock(exitBlock, structure);
+            ReconstructBlock(exitBlock, structure, regionExitBlock);
     }
 
     /// <summary>
