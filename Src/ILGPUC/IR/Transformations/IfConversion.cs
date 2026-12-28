@@ -181,6 +181,12 @@ sealed class IfConversion(
             if (!gathered.Add(current))
                 return false;
 
+            // A nested merge owns control-dependent phi inputs. Hoisting its
+            // result would retain references to blocks removed by this conversion.
+            // Keep that region's control flow until nested predicates are rebuilt.
+            if (current.FirstPhiValue is not null)
+                return false;
+
             // Reject blocks with side effects
             if (HasSideEffects(current))
                 return false;
