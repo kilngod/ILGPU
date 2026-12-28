@@ -256,7 +256,8 @@ sealed class KernelCompiler
     internal IR.ModuleValues.Module CompileMethodToModule(
         MethodInfo method,
         BackendType backendType,
-        IRDumpSettings dump = default)
+        IRDumpSettings dump = default,
+        bool runOptimizations = true)
     {
         var assemblyDir = Path.GetDirectoryName(method.DeclaringType?.Assembly.Location);
         var frontend = new ILFrontend(backendType, _frontendCache, assemblyDir);
@@ -291,6 +292,9 @@ sealed class KernelCompiler
                 GetDumpFileName(method),
                 dump.Format);
         }
+
+        if (!runOptimizations)
+            return module;
 
         // Apply optimization pipeline (LowerGCInit validates and lowers GCInit nodes)
         var finalModule = _optimizationTransformer.Apply(
