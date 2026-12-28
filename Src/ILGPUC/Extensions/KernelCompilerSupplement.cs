@@ -235,4 +235,15 @@ public sealed class KernelValueView
     public string? BinaryOperation { get { _context.CheckActive(); return (_value as BinaryArithmeticValue)?.Kind.ToString(); } }
     /// <summary>Gets arithmetic flags, or null for non-arithmetic operations.</summary>
     public string? ArithmeticFlags { get { _context.CheckActive(); return (_value as ArithmeticValue)?.Flags.ToString(); } }
+    /// <summary>Gets the raw primitive constant bits, or null for a non-constant.</summary>
+    public long? ConstantBits { get { _context.CheckActive(); return (_value as PrimitiveValue)?.Box.RawValue; } }
+    /// <summary>Gets a single structure field index, or null for other operations.</summary>
+    public int? FieldIndex
+    {
+        get { _context.CheckActive(); return _value is GetField field && field.FieldSpan.Span == 1 ? field.FieldSpan.Index : null; }
+    }
+    /// <summary>Gets whether this is element addressing of a typed view, not a raw pointer.</summary>
+    public bool IsViewAddress { get { _context.CheckActive(); return _value is LoadElementAddress { IsViewAccess: true }; } }
+    /// <summary>Gets unary arithmetic semantics, or null for other operations.</summary>
+    public string? UnaryOperation { get { _context.CheckActive(); return (_value as UnaryArithmeticValue)?.Kind.ToString(); } }
 }
