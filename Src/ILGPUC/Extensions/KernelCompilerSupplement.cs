@@ -155,6 +155,8 @@ public sealed class KernelMethodView
     public int ParameterCount { get { _context.CheckActive(); return _method.NumParameters; } }
     /// <summary>Gets the number of reachable basic blocks.</summary>
     public int BlockCount { get { _context.CheckActive(); return _method.Blocks.Count; } }
+    /// <summary>Gets the canonical entry block independently of traversal order.</summary>
+    public KernelBlockView EntryBlock { get { _context.CheckActive(); return new(_context, _method.Blocks.EntryBlock); } }
     /// <summary>Gets a parameter by position.</summary>
     public KernelValueView GetParameter(int index)
     {
@@ -178,6 +180,17 @@ public sealed class KernelBlockView
     private readonly BasicBlock _block;
     internal KernelBlockView(KernelSupplementContext context, BasicBlock block)
         { _context = context; _block = block; }
+    /// <summary>Gets the compilation-local block identity.</summary>
+    public long Id { get { _context.CheckActive(); return _block.Id.Value; } }
+    /// <summary>Gets the successor count; conditional order is true then false.</summary>
+    public int SuccessorCount { get { _context.CheckActive(); return _block.Successors.Length; } }
+    /// <summary>Gets a canonical successor without exposing mutable IR.</summary>
+    public KernelBlockView GetSuccessor(int index)
+    {
+        _context.CheckActive();
+        if ((uint)index >= (uint)_block.Successors.Length) throw new ArgumentOutOfRangeException(nameof(index));
+        return new(_context, _block.Successors[index]);
+    }
     /// <summary>Gets the canonical termination kind.</summary>
     public string Termination { get { _context.CheckActive(); return _block.TerminationKind.ToString(); } }
     /// <summary>Gets the termination operand when present.</summary>
@@ -233,6 +246,12 @@ public sealed class KernelValueView
     public int? ParameterIndex { get { _context.CheckActive(); return (_value as Parameter)?.Index; } }
     /// <summary>Gets the binary arithmetic operation, or null.</summary>
     public string? BinaryOperation { get { _context.CheckActive(); return (_value as BinaryArithmeticValue)?.Kind.ToString(); } }
+    /// <summary>Gets conversion signedness flags, or null for other operations.</summary>
+    public string? ConversionFlags { get { _context.CheckActive(); return (_value as ConvertValue)?.Flags.ToString(); } }
+    /// <summary>Gets comparison semantics, or null for other operations.</summary>
+    public string? ComparisonOperation { get { _context.CheckActive(); return (_value as CompareValue)?.Kind.ToString(); } }
+    /// <summary>Gets comparison flags, or null for other operations.</summary>
+    public string? ComparisonFlags { get { _context.CheckActive(); return (_value as CompareValue)?.Flags.ToString(); } }
     /// <summary>Gets arithmetic flags, or null for non-arithmetic operations.</summary>
     public string? ArithmeticFlags { get { _context.CheckActive(); return (_value as ArithmeticValue)?.Flags.ToString(); } }
     /// <summary>Gets the raw primitive constant bits, or null for a non-constant.</summary>
