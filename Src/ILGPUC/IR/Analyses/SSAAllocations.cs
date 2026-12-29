@@ -15,6 +15,7 @@ using ILGPUC.IR.MethodValues;
 using ILGPUC.IR.ModuleValues;
 using ILGPUC.IR.ModuleValues.Construction;
 using ILGPUC.IR.PureValues;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
@@ -219,22 +220,44 @@ abstract class SSAAllocations(GlobalValueMap<SSAValueFieldRef>? valueRefs) :
     /// </summary>
     protected static void ProcessValueForRefs(
         Value value,
+        GlobalValueMap<SSAValueFieldRef> valueRefs,
+        HashSet<Value> completed)
+    {
+        // A pure-value DAG may share most of its operands. Rewalking each
+        // arithmetic path is exponential and recursive traversal can exhaust
+        // the host stack. Complete each value once per reference-map pass.
+        var pending = new Stack<(Value Value, bool Expanded)>();
+        pending.Push((value, false));
+        while (pending.TryPop(out var item))
+        {
+            if (completed.Contains(item.Value))
+                continue;
+            if (item.Expanded)
+            {
+                ProcessReference(item.Value, valueRefs);
+                completed.Add(item.Value);
+                continue;
+            }
+            pending.Push((item.Value, true));
+            if (item.Value is PureValue pureValue)
+            {
+                foreach (var child in pureValue.Values)
+                {
+                    if (!completed.Contains(child))
+                        pending.Push((child, false));
+                }
+            }
+        }
+    }
+
+    private static void ProcessReference(
+        Value value,
         GlobalValueMap<SSAValueFieldRef> valueRefs)
     {
-        bool TryGetValue(Value value, out SSAValueFieldRef fieldRef) =>
-            valueRefs.TryGetValue(value, out fieldRef);
-        void SetValue(Value value, SSAValueFieldRef valueRef) =>
-            valueRefs[value] = valueRef;
-
-        // Process child values FIRST (post-order traversal) so that
-        // intermediate values in a chain (e.g. alloca → addrcast → lfa)
-        // are added to valueRefs before we try to look up the source
-        // of the current value.
-        if (value is PureValue pureValue)
-        {
-            foreach (var childValue in pureValue.Values)
-                ProcessValueForRefs(childValue, valueRefs);
-        }
+        bool TryGetValue(Value key, out SSAValueFieldRef fieldRef) =>
+            valueRefs.TryGetValue(key, out fieldRef);
+        void SetValue(Value key, SSAValueFieldRef valueRef) =>
+            valueRefs[key] = valueRef;
 
         switch (value)
         {
@@ -410,16 +433,23 @@ sealed class SSALocalAllocations : SSAAllocations
         foreach (var (allocation, allocInfo) in allocations)
             result[allocation] = new(allocInfo.BaseFieldRef, allocInfo);
 
-        // Process all blocks in the method to find uses of local allocations
-        foreach (var block in method.Blocks)
+        // A phi can become tracked after an earlier use was visited.
+        // Revisit to a fixed point, with a fresh completed set on each pass.
+        int previousCount;
+        do
         {
-            foreach (BasicBlockValue bbValue in block)
+            previousCount = result.Count;
+            var completed = new HashSet<Value>(new Value.Comparer());
+            foreach (var block in method.Blocks)
             {
-                // Process the basic block value and all its pure value children
-                foreach (var childValue in bbValue.Values)
-                    ProcessValueForRefs(childValue, result);
+                foreach (BasicBlockValue bbValue in block)
+                {
+                    foreach (var childValue in bbValue.Values)
+                        ProcessValueForRefs(childValue, result, completed);
+                }
             }
         }
+        while (result.Count != previousCount);
 
         return result;
     }
@@ -621,19 +651,24 @@ sealed class SSAGlobalAllocations : SSAAllocations
         foreach (var (allocation, allocInfo) in allocations)
             result[allocation] = new(allocInfo.BaseFieldRef, allocInfo);
 
-        // Process all methods in the module to find uses of globals
-        foreach (var method in module.Methods)
+        int previousCount;
+        do
         {
-            foreach (var block in method.Blocks)
+            previousCount = result.Count;
+            var completed = new HashSet<Value>(new Value.Comparer());
+            foreach (var method in module.Methods)
             {
-                foreach (BasicBlockValue bbValue in block)
+                foreach (var block in method.Blocks)
                 {
-                    // Process the basic block value and all its pure value children
-                    foreach (var childValue in bbValue.Values)
-                        ProcessValueForRefs(childValue, result);
+                    foreach (BasicBlockValue bbValue in block)
+                    {
+                        foreach (var childValue in bbValue.Values)
+                            ProcessValueForRefs(childValue, result, completed);
+                    }
                 }
             }
         }
+        while (result.Count != previousCount);
 
         return result;
     }

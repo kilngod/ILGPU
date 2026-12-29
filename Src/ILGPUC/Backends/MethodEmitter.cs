@@ -340,6 +340,14 @@ sealed class MethodEmitter(
             {
                 case BasicBlock block:
                     EmitBasicBlock(block, placement);
+                    // A single-predecessor merge can survive constant folding.
+                    // Its phis still need the unconditional edge copies; an
+                    // if/loop emitter does not own this fallthrough edge.
+                    if (block.Successors.Length == 1 &&
+                        block.Successors[0].Predecessors.Length == 1)
+                    {
+                        EmitStructuredPhiTransitions(block, block.Successors[0]);
+                    }
                     break;
 
                 case IfStatement ifStmt:
