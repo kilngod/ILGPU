@@ -58,12 +58,11 @@ sealed class CPUExpressionEmitter(
     }
 
     /// <summary>
-    /// Resolves an operand: scalar values and non-scalar values without a
-    /// pre-allocated variable (e.g. GroupIndexValue → laneIdx) are inlined
-    /// via the shared expression emitter; others use the variable name.
+    /// Resolves materialized SSA operands before reconstructing inline expressions.
+    /// This also preserves loads through per-lane pointer arrays.
     /// </summary>
     private string ResolveOperand(Value operand) =>
-        analysis.IsScalar(operand) || !context.NeedsVariable(operand)
+        !context.NeedsVariable(operand)
             ? _sharedEmitter.EmitExpression(operand)
             : context.GetValueName(operand);
     /// <summary>
@@ -107,6 +106,8 @@ sealed class CPUExpressionEmitter(
                     context.WriteLine($"{result} = {view}[{index}];");
                 else
                     context.WriteLine($"var {result} = {view}[{index}];");
+                // Consumers must use the materialized load, including pointer-backed views.
+                context.MarkNeedsVariable(load);
             }
             else
             {
@@ -134,7 +135,7 @@ sealed class CPUExpressionEmitter(
             context.WriteLine($"var {tmpPtrs} = new nint[SIMDWidth];");
             context.WriteLine(
                 $"CPUVectorIntrinsics.PointerOffset(" +
-                $"{tmpPtrs}, {ptrSrc}, {offset} * {elemSize});");
+                $"{tmpPtrs}, {ptrSrc}, ({offset}) * {elemSize});");
             source = tmpPtrs;
         }
         else
@@ -218,7 +219,7 @@ sealed class CPUExpressionEmitter(
             context.WriteLine($"var {tmpPtrs} = new nint[SIMDWidth];");
             context.WriteLine(
                 $"CPUVectorIntrinsics.PointerOffset(" +
-                $"{tmpPtrs}, {ptrSource}, {offset} * {elemSize});");
+                $"{tmpPtrs}, {ptrSource}, ({offset}) * {elemSize});");
             target = tmpPtrs;
         }
         else
@@ -278,12 +279,14 @@ sealed class CPUExpressionEmitter(
                 BinaryArithmeticKind.Or => "|",
                 BinaryArithmeticKind.Xor => "^",
                 BinaryArithmeticKind.Shl => "<<",
-                BinaryArithmeticKind.Shr => ">>",
+                BinaryArithmeticKind.Shr => binary.IsUnsigned ? ">>>" : ">>",
                 _ => null
             };
+            if (binary.Kind is BinaryArithmeticKind.Shl or BinaryArithmeticKind.Shr)
+                right = $"(int)({right})";
             if (op is not null)
             {
-                context.WriteLine($"var {result} = {left} {op} {right};");
+                context.WriteLine($"var {result} = ({left}) {op} ({right});");
                 return;
             }
 
@@ -303,6 +306,18 @@ sealed class CPUExpressionEmitter(
 
             throw new System.NotSupportedException(
                 $"Binary op {binary.Kind} not supported");
+        }
+
+        if (binary.Kind is BinaryArithmeticKind.Shl or BinaryArithmeticKind.Shr)
+        {
+            // IR shift counts can differ in width from the shifted value.
+            var shiftOp = binary.Kind == BinaryArithmeticKind.Shl ? "<<"
+                : binary.IsUnsigned ? ">>>" : ">>";
+            var l = lScalar ? $"({left})" : $"{left}[_shiftLane]";
+            var r = rScalar ? $"({right})" : $"{right}[_shiftLane]";
+            context.WriteLine("for (int _shiftLane = 0; _shiftLane < SIMDWidth; ++_shiftLane)");
+            context.WriteLine($"  {result}[_shiftLane] = {l} {shiftOp} (int)({r});");
+            return;
         }
 
         string method = binary.Kind switch
@@ -435,6 +450,7 @@ sealed class CPUExpressionEmitter(
     {
         var operand = ResolveOperand(unary.Value);
         var result = context.GetValueName(unary);
+        var declaration = context.NeedsVariable(unary) ? "" : "var ";
 
         // Bit counting takes the operand's integer type and yields an int.
         var bitCountMethod = unary.Kind switch
@@ -451,7 +467,7 @@ sealed class CPUExpressionEmitter(
             var operandElemType = bitConfig.GetPrimitiveTypeName(
                 operandType.BasicValueType);
             context.WriteLine(analysis.IsScalar(unary.Value)
-                ? $"var {result} = (int){operandElemType}.{bitCountMethod}({operand});"
+                ? $"{declaration}{result} = (int){operandElemType}.{bitCountMethod}({operand});"
                 : $"CPUMathIntrinsics.{bitCountMethod}<{operandElemType}>(" +
                     $"{result}, {operand});");
             return;
@@ -462,8 +478,9 @@ sealed class CPUExpressionEmitter(
             // Scalar unary operations use plain C# operators or Math calls
             var expr = unary.Kind switch
             {
-                UnaryArithmeticKind.Neg => $"-{operand}",
-                UnaryArithmeticKind.Not => $"~{operand}",
+                UnaryArithmeticKind.Neg => $"-({operand})",
+                UnaryArithmeticKind.Not => unary.Type is PrimitiveType
+                    { BasicValueType: BasicValueType.Int1 } ? $"!({operand})" : $"~({operand})",
                 UnaryArithmeticKind.Abs => $"Math.Abs({operand})",
                 UnaryArithmeticKind.Sqrt => $"Math.Sqrt({operand})",
                 UnaryArithmeticKind.Sin => $"Math.Sin({operand})",
@@ -490,7 +507,9 @@ sealed class CPUExpressionEmitter(
             };
             if (expr != null)
             {
-                context.WriteLine($"var {result} = {expr};");
+                if (unary.Type is PrimitiveType { BasicValueType: BasicValueType.Float32 })
+                    expr = $"(float)({expr})";
+                context.WriteLine($"{declaration}{result} = {expr};");
                 return;
             }
             // Unknown kind — fall through to shared emitter via return false
@@ -570,7 +589,7 @@ sealed class CPUExpressionEmitter(
                 _ => throw new System.NotSupportedException(
                     $"Compare {compare.Kind} not supported")
             };
-            context.WriteLine($"var {result} = {left} {op} {right};");
+            context.WriteLine($"var {result} = ({left}) {op} ({right});");
             return;
         }
 
@@ -863,12 +882,11 @@ sealed class CPUExpressionEmitter(
 
         // Vectorized condition — use Select with explicit type arg
         var config = (CPULanguageConfiguration)context.LanguageConfig;
-        var elemType = predicate.Type is PrimitiveType pt
-            ? config.GetPrimitiveTypeName(pt.BasicValueType) : "int";
+        var elemType = GetTypeNameForCodegen(predicate.Type);
 
         // Use the value's unique ID for temporary variable names to avoid
         // collisions when multiple Predicate values reuse the same pool slot.
-        var uid = predicate.Id;
+        var uid = $"{predicate.Id}_{context.GenerateTempName()}";
 
         // Ensure true/false values are vectorized (broadcast if scalar)
         if (analysis.IsScalar(predicate.TrueValue))

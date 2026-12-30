@@ -158,6 +158,11 @@ sealed class CPULauncherEmitter : LauncherEmitter
                 // ArrayView<TUser> → CPURuntimeView<TIR>
                 var elemType = ctx.GetElementTypeName((ViewType)param.Type);
                 var viewVar = $"_m_{param.Name}";
+                var launchType = param.LaunchTypeName ?? string.Empty;
+                var view = launchType.Contains("ArrayView1D<", System.StringComparison.Ordinal)
+                    || launchType.Contains("ArrayView2D<", System.StringComparison.Ordinal)
+                    || launchType.Contains("ArrayView3D<", System.StringComparison.Ordinal)
+                    ? $"{param.Name}.BaseView" : param.Name;
                 if (((ViewType)param.Type).ElementType is StructureType)
                 {
                     // Struct-element views: the launcher's module and the entry
@@ -177,25 +182,16 @@ sealed class CPULauncherEmitter : LauncherEmitter
                         ? entryViewType[prefix.Length..^1]
                         : elemType;
                     ctx.WriteLine(
-                        $"var {viewVar} = {param.Name}.BaseView.IsValid" +
+                        $"var {viewVar} = {view}.IsValid" +
                         $" ? Unsafe.BitCast<CPURuntimeView<byte>," +
                         $" CPURuntimeView<{entryElemType}>>" +
                         $"(new CPURuntimeView<byte>((byte*)" +
-                        $"Unsafe.AsPointer(ref {param.Name}" +
-                        $".BaseView.LoadEffectiveAddress()), {param.Name}.Length))" +
+                        $"Unsafe.AsPointer(ref {view}" +
+                        $".LoadEffectiveAddress()), {param.Name}.Length))" +
                         $" : default(CPURuntimeView<{entryElemType}>);");
                 }
                 else
                 {
-                    var launchType = param.LaunchTypeName ?? string.Empty;
-                    var view = launchType.Contains("ArrayView1D<",
-                            System.StringComparison.Ordinal)
-                        || launchType.Contains("ArrayView2D<",
-                            System.StringComparison.Ordinal)
-                        || launchType.Contains("ArrayView3D<",
-                            System.StringComparison.Ordinal)
-                        ? $"{param.Name}.BaseView"
-                        : param.Name;
                     ctx.WriteLine(
                         $"var {viewVar} = CPURuntimeView<{elemType}>.FromView(" +
                         $"{view});");
