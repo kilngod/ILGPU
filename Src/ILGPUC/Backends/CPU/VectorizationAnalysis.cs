@@ -35,6 +35,10 @@ sealed class VectorizationAnalysis
     private readonly bool _vectorizeFirstParam;
     private readonly System.Func<Method, VectorizationAnalysis?>? _callerAnalyses;
     private readonly HashSet<Value> _scalarValues = [];
+    // Results belong to this immutable method analysis, not a global cache.
+    private readonly Dictionary<Value, bool> _scalarResults = [];
+    private bool _initialized;
+    private long _phiCycleVersion;
     private readonly HashSet<Value> _phiVisiting = [];
     private readonly HashSet<(PhiValue, Value)> _equivalentPhis = [];
     private Dominators<Forwards>? _dominators;
@@ -64,6 +68,7 @@ sealed class VectorizationAnalysis
         _vectorizeFirstParam = vectorizeFirstParam;
         _callerAnalyses = callerAnalyses;
         PerformAnalysis();
+        _initialized = true;
     }
 
     /// <summary>
@@ -75,9 +80,13 @@ sealed class VectorizationAnalysis
         if (_scalarValues.Contains(value) || IsIntrinsicallyScalar(value))
             return true;
 
+        if (_initialized && _scalarResults.TryGetValue(value, out bool cached))
+            return cached;
+
+        long cycleVersion = _phiCycleVersion;
         // Propagate scalarity through operations whose outputs are scalar
         // when all their inputs are scalar
-        return value switch
+        bool result = value switch
         {
             ConvertValue conv => IsScalar(conv.Value),
             BinaryArithmeticValue bin => IsScalar(bin.Left) && IsScalar(bin.Right),
@@ -123,6 +132,12 @@ sealed class VectorizationAnalysis
             ViewPropertyValue property => !IsPerLaneView(property.Source),
             _ => false
         };
+        // A recursive phi guard is context-dependent. Cache only conclusions
+        // whose traversal did not use that guard; scalar seeds are fixed only
+        // after construction has finished.
+        if (_initialized && cycleVersion == _phiCycleVersion)
+            _scalarResults[value] = result;
+        return result;
     }
 
     /// <summary>
@@ -153,7 +168,10 @@ sealed class VectorizationAnalysis
         // self-references through field extract/reconstruct IS scalar
         // if its initial value is scalar.
         if (!_phiVisiting.Add(phi))
+        {
+            ++_phiCycleVersion;
             return phi.Type is StructureType;
+        }
 
         try
         {
@@ -200,12 +218,16 @@ sealed class VectorizationAnalysis
             {
                 continue;
             }
-            var condition = block.TerminationCondition;
-            if (condition is null || IsScalar(condition))
+            // Only branches that can select an incoming edge of this merge
+            // contribute control divergence. Prove that before recursively
+            // classifying their conditions: unrelated later diamonds may
+            // depend on this phi and expand the same analysis repeatedly.
+            var join = _postDominators.GetImmediateDominator(block);
+            if (join != merge && !ReachesBefore(block, merge, join))
                 continue;
 
-            var join = _postDominators.GetImmediateDominator(block);
-            if (join == merge || ReachesBefore(block, merge, join))
+            var condition = block.TerminationCondition;
+            if (condition is not null && !IsScalar(condition))
                 return true;
         }
         return false;
