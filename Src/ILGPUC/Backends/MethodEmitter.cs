@@ -286,10 +286,15 @@ sealed class MethodEmitter(
         var ssaAllocator = new SSAVariableAllocator(context, method);
         ssaAllocator.AllocateVariables();
 
-        // Preserve exact CFG edges for explicitly unoptimized HIP methods.
-        // Structured reconstruction can lose nested loop exits. The existing
-        // state-machine emitter handles these without synthesizing loop edges.
-        if (context.LanguageConfig is ROCm.ROCmLanguageConfiguration &&
+        // A structured break cannot identify which of several loop exits was
+        // taken. Preserve those CFG edges explicitly, including continuations
+        // containing result stores. The optimizer and verifier still run.
+        // Explicitly unoptimized HIP methods retain the same exact-CFG policy.
+        bool hasMultipleLoopExits = false;
+        foreach (var loop in method.CreateLoops().GetAllLoops())
+            hasMultipleLoopExits |= loop.Exits.Length > 1;
+        if (hasMultipleLoopExits ||
+            context.LanguageConfig is ROCm.ROCmLanguageConfiguration &&
             method.Source is { } source &&
             (source.MethodImplementationFlags & MethodImplAttributes.NoOptimization) != 0)
         {
@@ -335,6 +340,14 @@ sealed class MethodEmitter(
             {
                 case BasicBlock block:
                     EmitBasicBlock(block, placement);
+                    // A single-predecessor merge can survive constant folding.
+                    // Its phis still need the unconditional edge copies; an
+                    // if/loop emitter does not own this fallthrough edge.
+                    if (block.Successors.Length == 1 &&
+                        block.Successors[0].Predecessors.Length == 1)
+                    {
+                        EmitStructuredPhiTransitions(block, block.Successors[0]);
+                    }
                     break;
 
                 case IfStatement ifStmt:
@@ -940,9 +953,17 @@ sealed class MethodEmitter(
         foreach (var block in region.Blocks)
             EmitRegionExternalPhiInits(block, region);
 
+        // Region cases have separate C++ scopes. Alloca storage must survive
+        // transitions to later states, including calls using an out parameter.
+        foreach (var block in region.Blocks)
+            foreach (var value in placement.GetPlacedBlock(block))
+                if (value is Alloca alloca)
+                    EmitBasicBlockValue(alloca);
+
         context.WriteLine($"int _state = {entryId};");
         context.WriteLine("bool _done = false;");
-        context.WriteLine("while (!_done)");
+        context.WriteLine(region.ExitSentinels.Count == 0
+            ? "while (true)" : "while (!_done)");
         context.OpenScope();
         context.WriteLine("switch (_state)");
         context.OpenScope();
@@ -984,7 +1005,7 @@ sealed class MethodEmitter(
         var placedBlock = placement.GetPlacedBlock(block);
         foreach (var value in placedBlock)
         {
-            if (value is PhiValue) continue;
+            if (value is PhiValue or Alloca) continue;
             EmitValue(value);
         }
     }
@@ -1083,19 +1104,24 @@ sealed class MethodEmitter(
         if (region.IsExit(target))
             return;
 
-        foreach (var value in target.Values)
+        // Phi edges are simultaneous assignments. Snapshot all incoming values
+        // before updating destinations, including swaps of loop-carried state.
+        var copies = new List<(string Destination, string Temporary)>();
+        foreach (var phi in target.PhiValues)
         {
-            if (value is not PhiValue phi) continue;
-
             for (int i = 0; i < phi.NumArguments; i++)
             {
                 if (phi.Sources[i] != source) continue;
-
-                var phiVar = context.GetValueName(phi);
+                var destination = context.GetValueName(phi);
+                var temporary = destination + "_edge";
                 var incoming = expressionEmitter.EmitExpression(phi.Arguments[i]);
-                context.WriteLine($"{phiVar} = {incoming};");
+                var typeName = typeEmitter.GetTypeName(phi.Type);
+                context.WriteLine($"{typeName} {temporary} = {incoming};");
+                copies.Add((destination, temporary));
             }
         }
+        foreach (var (destination, temporary) in copies)
+            context.WriteLine($"{destination} = {temporary};");
     }
 
     /// <summary>

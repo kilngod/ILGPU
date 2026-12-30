@@ -41,17 +41,6 @@ public static class CPUVectorIntrinsics
     public static void Broadcast<T>(Span<T> target, T value) =>
         target.Fill(value);
 
-    /// <summary>
-    /// Broadcasts a value from one lane to all lanes.
-    /// </summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static T[] BroadcastFrom<T>(ReadOnlySpan<T> source, int originLane)
-    {
-        var data = new T[source.Length];
-        Array.Fill(data, source[originLane]);
-        return data;
-    }
-
     #endregion
 
     #region Shuffle Operations
@@ -151,6 +140,39 @@ public static class CPUVectorIntrinsics
     {
         for (int i = 0; i < condition.Length; i++)
             target[i] = condition[i] ? trueValues[i] : falseValues[i];
+    }
+
+    /// <summary>
+    /// Writes a uniform value into the lanes of a target selected by a mask
+    /// and keeps all other lanes unchanged.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void SelectFill<T>(
+        Span<T> target,
+        ReadOnlySpan<bool> condition,
+        T value)
+    {
+        for (int i = 0; i < condition.Length; i++)
+        {
+            if (condition[i])
+                target[i] = value;
+        }
+    }
+
+    /// <summary>
+    /// Returns the value of the last active lane, which is the value a
+    /// sequential execution of the active lanes leaves behind when every lane
+    /// writes its value to the same location.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static T LastActive<T>(ReadOnlySpan<T> values, ReadOnlySpan<bool> mask)
+    {
+        for (int i = mask.Length - 1; i > 0; i--)
+        {
+            if (mask[i])
+                return values[i];
+        }
+        return values[0];
     }
 
     /// <summary>
@@ -326,6 +348,188 @@ public static class CPUVectorIntrinsics
         for (int i = 0; i < a.Length; i++)
             res[i] = !a[i];
         return res;
+    }
+
+    /// <summary>
+    /// Computes element-wise NOT, writing the result into target in-place.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void NotMask(bool[] target, ReadOnlySpan<bool> a)
+    {
+        for (int i = 0; i < a.Length; i++)
+            target[i] = !a[i];
+    }
+
+    /// <summary>
+    /// Computes element-wise XOR of two masks, writing the result into target
+    /// in-place: target[i] = a[i] ^ b[i].
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void XorMask(bool[] target, ReadOnlySpan<bool> a, ReadOnlySpan<bool> b)
+    {
+        for (int i = 0; i < a.Length; i++)
+            target[i] = a[i] ^ b[i];
+    }
+
+    /// <summary>
+    /// Computes element-wise equality of two masks, writing the result into
+    /// target in-place: target[i] = a[i] == b[i].
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void EqualMask(
+        bool[] target, ReadOnlySpan<bool> a, ReadOnlySpan<bool> b)
+    {
+        for (int i = 0; i < a.Length; i++)
+            target[i] = a[i] == b[i];
+    }
+
+    /// <summary>
+    /// Moves a pending block entry mask into the active mask and clears the
+    /// pending mask: target[i] = source[i], source[i] = false.
+    /// </summary>
+    /// <returns>True if any lane of the moved mask is active.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TakeMask(bool[] target, bool[] source)
+    {
+        bool any = false;
+        for (int i = 0; i < target.Length; i++)
+        {
+            bool active = source[i];
+            target[i] = active;
+            source[i] = false;
+            any |= active;
+        }
+        return any;
+    }
+
+    /// <summary>
+    /// Computes the lanes of a mask that take a switch case:
+    /// target[i] = mask[i] &amp; values[i] == caseValue.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void CaseMask<T>(
+        bool[] target,
+        ReadOnlySpan<bool> mask,
+        ReadOnlySpan<T> values,
+        T caseValue)
+        where T : IEqualityOperators<T, T, bool>
+    {
+        for (int i = 0; i < target.Length; i++)
+            target[i] = mask[i] & values[i] == caseValue;
+    }
+
+    /// <summary>
+    /// Computes the lanes of a mask that take the default target of a switch
+    /// with the given number of cases:
+    /// target[i] = mask[i] &amp; (values[i] &lt; 0 | values[i] &gt;= numCases).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void DefaultCaseMask<T>(
+        bool[] target,
+        ReadOnlySpan<bool> mask,
+        ReadOnlySpan<T> values,
+        T numCases)
+        where T : INumber<T>
+    {
+        for (int i = 0; i < target.Length; i++)
+        {
+            target[i] = mask[i]
+                & (values[i] < T.Zero | values[i] >= numCases);
+        }
+    }
+
+    /// <summary>
+    /// Adds the lanes of a mask to a pending mask: target[i] |= mask[i].
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void AccumulateMask(bool[] target, ReadOnlySpan<bool> mask)
+    {
+        for (int i = 0; i < target.Length; i++)
+            target[i] |= mask[i];
+    }
+
+    #endregion
+
+    #region Predicate Barriers (masked)
+
+    // A vectorized kernel call runs one group of SIMD-width threads in
+    // lockstep, so a group or warp predicate barrier combines the predicate
+    // across the lanes of the call. Only the active lanes take part: lanes
+    // beyond the launch extent and lanes that left the barrier's block on
+    // a divergent path do not count, like threads that have exited.
+
+    /// <summary>
+    /// Fills <paramref name="target"/> with the number of active lanes whose
+    /// predicate is true.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void BarrierPopCount(
+        Span<int> target,
+        ReadOnlySpan<bool> predicate,
+        ReadOnlySpan<bool> mask)
+    {
+        int count = 0;
+        for (int i = 0; i < mask.Length; i++)
+        {
+            if (mask[i] && predicate[i])
+                count++;
+        }
+        target.Fill(count);
+    }
+
+    /// <summary>
+    /// Fills <paramref name="target"/> with the number of active lanes for a
+    /// predicate that is the same in all lanes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void BarrierPopCount(
+        Span<int> target,
+        bool predicate,
+        ReadOnlySpan<bool> mask) =>
+        target.Fill(predicate ? PopCount(mask) : 0);
+
+    /// <summary>
+    /// Fills <paramref name="target"/> with true if the predicate is true in
+    /// all active lanes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void BarrierAnd(
+        Span<bool> target,
+        ReadOnlySpan<bool> predicate,
+        ReadOnlySpan<bool> mask)
+    {
+        bool result = true;
+        for (int i = 0; i < mask.Length; i++)
+        {
+            if (mask[i] && !predicate[i])
+            {
+                result = false;
+                break;
+            }
+        }
+        target.Fill(result);
+    }
+
+    /// <summary>
+    /// Fills <paramref name="target"/> with true if the predicate is true in
+    /// any active lane.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void BarrierOr(
+        Span<bool> target,
+        ReadOnlySpan<bool> predicate,
+        ReadOnlySpan<bool> mask)
+    {
+        bool result = false;
+        for (int i = 0; i < mask.Length; i++)
+        {
+            if (mask[i] && predicate[i])
+            {
+                result = true;
+                break;
+            }
+        }
+        target.Fill(result);
     }
 
     #endregion
@@ -590,10 +794,30 @@ public static class CPUVectorIntrinsics
     }
 
     /// <summary>
-    /// Initializes per-lane pointers into a contiguous byte span.
-    /// Each lane gets <paramref name="elementSize"/> bytes of storage.
-    /// The span must be at least <c>pointers.Length * elementSize</c>
-    /// bytes long and must remain pinned for the lifetime of the pointers.
+    /// Computes the address of the element at the given per-lane index in the
+    /// private array of every active lane of a per-lane view.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ComputeLaneViewAddresses<T>(
+        Span<nint> addresses,
+        CPURuntimeView<T> view,
+        ReadOnlySpan<int> indices,
+        int elementSize,
+        ReadOnlySpan<bool> mask,
+        int laneStride) where T : unmanaged
+    {
+        for (int i = 0; i < addresses.Length; i++)
+        {
+            if (mask[i])
+            {
+                long element = (long)i * laneStride + indices[i];
+                addresses[i] = (nint)((byte*)view.Ptr + element * elementSize);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Points each lane's pointer at its own element-sized slot of storage.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static unsafe void InitAllocaPointers(
@@ -626,6 +850,48 @@ public static class CPUVectorIntrinsics
     {
         for (int i = 0; i < dest.Length; i++)
             dest[i] = source[i] + byteOffset;
+    }
+
+    /// <summary>
+    /// Offsets each per-lane pointer by a fixed (possibly large) byte amount.
+    /// Used for element addresses with uniform offsets.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void OffsetPointers(
+        Span<nint> dest, ReadOnlySpan<nint> source, long byteOffset)
+    {
+        for (int i = 0; i < dest.Length; i++)
+            dest[i] = (nint)(source[i] + byteOffset);
+    }
+
+    /// <summary>
+    /// Offsets each per-lane pointer by its own number of elements.
+    /// Used for element addresses with per-lane offsets.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void OffsetPointers(
+        Span<nint> dest,
+        ReadOnlySpan<nint> source,
+        ReadOnlySpan<int> offsets,
+        int elementSize)
+    {
+        for (int i = 0; i < dest.Length; i++)
+            dest[i] = source[i] + (nint)offsets[i] * elementSize;
+    }
+
+    /// <summary>
+    /// Offsets each per-lane pointer by its own number of elements.
+    /// Used for element addresses with per-lane 64-bit offsets.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void OffsetPointers(
+        Span<nint> dest,
+        ReadOnlySpan<nint> source,
+        ReadOnlySpan<long> offsets,
+        int elementSize)
+    {
+        for (int i = 0; i < dest.Length; i++)
+            dest[i] = (nint)(source[i] + offsets[i] * elementSize);
     }
 
     /// <summary>
@@ -670,19 +936,245 @@ public static class CPUVectorIntrinsics
             result[i] = mask[i] ? Unsafe.Read<T>((void*)pointers[i]) : default;
     }
 
+    #endregion
+
+    #region Per-Lane View Operations
+
+    // Views that differ per lane are stored as one view per SIMD lane. Element
+    // accesses go through the view of each active lane; inactive lanes are
+    // neither read nor written.
+
     /// <summary>
-    /// Computes per-lane pointers offset by a fixed byte amount from
-    /// a source pointer array. Used for struct field access on per-lane
-    /// alloca pointers (e.g., accessing field at byte offset 4 in each
-    /// lane's struct allocation).
+    /// Writes the view of the private array of every lane of a local array
+    /// into a per-lane view buffer: lane i owns the elements
+    /// [i * laneStride, i * laneStride + view.Length) of the underlying memory.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void PointerOffset(
-        Span<nint> result, ReadOnlySpan<nint> pointers,
-        int byteOffset)
+    public static unsafe void LaneViews<T>(
+        Span<CPURuntimeView<T>> views,
+        CPURuntimeView<T> view,
+        int laneStride) where T : unmanaged
     {
-        for (int i = 0; i < result.Length; i++)
-            result[i] = pointers[i] + byteOffset;
+        for (int i = 0; i < views.Length; i++)
+            views[i] = new(view.Ptr + (long)i * laneStride, view.Length);
+    }
+
+    /// <summary>
+    /// Loads the element at a per-lane index from the view of every active
+    /// lane.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ViewGatherLoad<T>(
+        Span<T> target,
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        ReadOnlySpan<int> indices,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < target.Length; i++)
+        {
+            if (mask[i])
+                target[i] = views[i].Ptr[indices[i]];
+        }
+    }
+
+    /// <inheritdoc cref="ViewGatherLoad{T}(Span{T},
+    /// ReadOnlySpan{CPURuntimeView{T}}, ReadOnlySpan{int}, ReadOnlySpan{bool})"/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ViewGatherLoad<T>(
+        Span<T> target,
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        ReadOnlySpan<long> indices,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < target.Length; i++)
+        {
+            if (mask[i])
+                target[i] = views[i].Ptr[indices[i]];
+        }
+    }
+
+    /// <summary>
+    /// Loads the element at a uniform index from the view of every active
+    /// lane.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ViewGatherLoad<T>(
+        Span<T> target,
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        long index,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < target.Length; i++)
+        {
+            if (mask[i])
+                target[i] = views[i].Ptr[index];
+        }
+    }
+
+    /// <summary>
+    /// Stores one value per active lane at a per-lane index into the view of
+    /// the lane.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ViewScatterStore<T>(
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        ReadOnlySpan<int> indices,
+        ReadOnlySpan<T> values,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < views.Length; i++)
+        {
+            if (mask[i])
+                views[i].Ptr[indices[i]] = values[i];
+        }
+    }
+
+    /// <inheritdoc cref="ViewScatterStore{T}(ReadOnlySpan{CPURuntimeView{T}},
+    /// ReadOnlySpan{int}, ReadOnlySpan{T}, ReadOnlySpan{bool})"/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ViewScatterStore<T>(
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        ReadOnlySpan<long> indices,
+        ReadOnlySpan<T> values,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < views.Length; i++)
+        {
+            if (mask[i])
+                views[i].Ptr[indices[i]] = values[i];
+        }
+    }
+
+    /// <summary>
+    /// Stores one value per active lane at a uniform index into the view of
+    /// the lane.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ViewScatterStore<T>(
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        long index,
+        ReadOnlySpan<T> values,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < views.Length; i++)
+        {
+            if (mask[i])
+                views[i].Ptr[index] = values[i];
+        }
+    }
+
+    /// <summary>
+    /// Stores a uniform value at a per-lane index into the view of every
+    /// active lane.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ViewScatterFill<T>(
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        ReadOnlySpan<int> indices,
+        T value,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < views.Length; i++)
+        {
+            if (mask[i])
+                views[i].Ptr[indices[i]] = value;
+        }
+    }
+
+    /// <inheritdoc cref="ViewScatterFill{T}(ReadOnlySpan{CPURuntimeView{T}},
+    /// ReadOnlySpan{int}, T, ReadOnlySpan{bool})"/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ViewScatterFill<T>(
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        ReadOnlySpan<long> indices,
+        T value,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < views.Length; i++)
+        {
+            if (mask[i])
+                views[i].Ptr[indices[i]] = value;
+        }
+    }
+
+    /// <summary>
+    /// Stores a uniform value at a uniform index into the view of every
+    /// active lane.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ViewScatterFill<T>(
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        long index,
+        T value,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < views.Length; i++)
+        {
+            if (mask[i])
+                views[i].Ptr[index] = value;
+        }
+    }
+
+    /// <summary>
+    /// Computes the address of the element at a per-lane index in the view of
+    /// every active lane.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ComputeViewAddresses<T>(
+        Span<nint> addresses,
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        ReadOnlySpan<int> indices,
+        int elementSize,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < addresses.Length; i++)
+        {
+            if (mask[i])
+            {
+                addresses[i] = (nint)(
+                    (byte*)views[i].Ptr + (long)indices[i] * elementSize);
+            }
+        }
+    }
+
+    /// <inheritdoc cref="ComputeViewAddresses{T}(Span{nint},
+    /// ReadOnlySpan{CPURuntimeView{T}}, ReadOnlySpan{int}, int,
+    /// ReadOnlySpan{bool})"/>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ComputeViewAddresses<T>(
+        Span<nint> addresses,
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        ReadOnlySpan<long> indices,
+        int elementSize,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < addresses.Length; i++)
+        {
+            if (mask[i])
+            {
+                addresses[i] = (nint)(
+                    (byte*)views[i].Ptr + indices[i] * elementSize);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Computes the address of the element at a uniform index in the view of
+    /// every active lane.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static unsafe void ComputeViewAddresses<T>(
+        Span<nint> addresses,
+        ReadOnlySpan<CPURuntimeView<T>> views,
+        long index,
+        int elementSize,
+        ReadOnlySpan<bool> mask) where T : unmanaged
+    {
+        for (int i = 0; i < addresses.Length; i++)
+        {
+            if (mask[i])
+                addresses[i] = (nint)((byte*)views[i].Ptr + index * elementSize);
+        }
     }
 
     #endregion

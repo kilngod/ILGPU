@@ -185,6 +185,15 @@ sealed partial class GenerationContext(
 
     #endregion
 
+    private readonly HashSet<string> _declaredNames = [];
+
+    /// <summary>
+    /// Returns a declaration prefix only the first time a generated name is used.
+    /// CPU block emission uses later occurrences as assignments.
+    /// </summary>
+    public string DeclarePrefix(string name) =>
+        _declaredNames.Add(name) ? "var " : "";
+
     #region Variable Tracking
 
     /// <summary>

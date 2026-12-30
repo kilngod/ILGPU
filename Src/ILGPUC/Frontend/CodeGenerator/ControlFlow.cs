@@ -9,6 +9,7 @@
 // Source License. See LICENSE.txt for details.
 // ---------------------------------------------------------------------------------------
 
+using ILGPUC.IR;
 using ILGPUC.IR.MethodValues;
 using ILGPUC.IR.ModuleValues;
 using ILGPUC.IR.PureValues;
@@ -51,10 +52,7 @@ partial class CodeGenerator
         var successors = Block.GetPendingSuccessors(2);
 
         var condition = CreateCompare(compareKind, instructionFlags);
-        Builder.CreateConditionalTermination(
-            condition,
-            successors[0],
-            successors[1]);
+        CreateConditionalBranch(condition, successors[0], successors[1]);
     }
 
     /// <summary>
@@ -103,10 +101,23 @@ partial class CodeGenerator
             rightValue,
             kind,
             CompareFlags.None);
-        Builder.CreateConditionalTermination(
-            condition,
-            successors[0],
-            successors[1]);
+        CreateConditionalBranch(condition, successors[0], successors[1]);
+    }
+
+    /// <summary>
+    /// Keeps frontend SSA predecessors consistent with constant branch folding.
+    /// </summary>
+    private void CreateConditionalBranch(
+        Value condition,
+        BasicBlock trueTarget,
+        BasicBlock falseTarget)
+    {
+        Builder.CreateConditionalTermination(condition, trueTarget, falseTarget);
+        if (condition is PrimitiveValue primitive && trueTarget != falseTarget)
+        {
+            var deadTarget = primitive.Int1Value ? falseTarget : trueTarget;
+            CleanupDeadPredecessorEdge(Block.BasicBlock, deadTarget);
+        }
     }
 
     /// <summary>

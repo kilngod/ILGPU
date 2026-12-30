@@ -165,8 +165,11 @@ sealed class InferAddressSpaces(TransformationArgs args) : Transformation(args)
         // If the source is inferred as a specific space (Local, Shared, Global)
         // and the cast targets Generic, the cast is unnecessary — specific-space
         // pointers can be used in Generic contexts. This eliminates spurious
-        // Local→Generic casts on alloca-derived pointers.
-        if (cast.TargetAddressSpace == MemoryAddressSpace.Generic
+        // Local→Generic casts on alloca-derived pointers. Views must retain
+        // this cast: lowering produces distinct structs for their address spaces,
+        // and a later inference pass must preserve the helper-call adaptation.
+        if (cast.Type is PointerType
+            && cast.TargetAddressSpace == MemoryAddressSpace.Generic
             && inferredSpace != MemoryAddressSpace.Generic)
         {
             return sourceValue;
@@ -439,52 +442,23 @@ sealed class InferAddressSpaces(TransformationArgs args) : Transformation(args)
             var arg = call.Arguments[i];
             var param = call.Target.Parameters[i];
 
-            // Get detailed analysis information for the argument
-            var argAnalysis = _results.GetAnalysisValue(arg);
-            var paramAnalysis = _results.GetAnalysisValue(param);
-
-            // Check if we need to cast the argument to match the parameter's inferred
-            // type
-            var argType = transform.Rewrite(arg.Type);
-            var argSpecializedType = SpecializeType(
-                transform.ModuleBuilder,
-                argType,
-                argAnalysis);
+            // A generic callee is still an ABI constraint. Specialization may
+            // change only the caller (for example a kernel's global ArrayView).
+            // Rebuild that value for the callee even when its own analysis
+            // produces no specialization; two lowered view structs are not
+            // implicitly convertible merely because HIP prints both as T*.
             var paramType = transform.Rewrite(param.Type);
-            var paramSpecializedType = SpecializeType(
-                transform.ModuleBuilder,
-                paramType,
-                paramAnalysis);
-
-            // If both types can be specialized and they differ, we need to cast
-            if (argSpecializedType != null && paramSpecializedType != null &&
-                !argSpecializedType.Equals(paramSpecializedType))
+            var paramAnalysis = _results.GetAnalysisValue(param);
+            var targetType = SpecializeType(
+                transform.ModuleBuilder, paramType, paramAnalysis) ?? paramType;
+            var argument = transform.Rewrite(arg)!;
+            if (!argument.Type.Equals(targetType))
             {
-                // Cast argument to match the parameter's specialized type
-                var castedArg = CreateSpecializedValue(
-                    transform,
-                    location,
-                    arg,
-                    paramSpecializedType);
-                callBuilder.Add(castedArg);
+                argument = CreateSpecializedValue(
+                    transform, location, argument, targetType);
                 anyChanges = true;
             }
-            // If only argument can be specialized but parameter type matches
-            else if (argSpecializedType != null && param.Type.Equals(argSpecializedType))
-            {
-                // Cast argument to its specialized form
-                var castedArg = CreateSpecializedValue(
-                    transform,
-                    location,
-                    arg,
-                    argSpecializedType);
-                callBuilder.Add(castedArg);
-                anyChanges = true;
-            }
-            else
-            {
-                callBuilder.Add(arg);
-            }
+            callBuilder.Add(argument);
         }
 
         return anyChanges ? callBuilder.Seal() : call;
