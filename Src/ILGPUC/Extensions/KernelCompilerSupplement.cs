@@ -242,6 +242,11 @@ public sealed class KernelValueView
         _context.CheckActive();
         return new(_context, _value.Values[index]);
     }
+    /// <summary>Gets the original managed call target, or null for a non-call or synthetic target.</summary>
+    public MethodInfo? CalledMethod
+    {
+        get { _context.CheckActive(); return (_value as MethodCall)?.Target.Source as MethodInfo; }
+    }
     /// <summary>Gets the parameter position, or null for other operations.</summary>
     public int? ParameterIndex { get { _context.CheckActive(); return (_value as Parameter)?.Index; } }
     /// <summary>Gets the binary arithmetic operation, or null.</summary>
