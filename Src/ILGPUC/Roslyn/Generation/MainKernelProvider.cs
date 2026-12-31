@@ -13,6 +13,7 @@
 // disable: max_line_length
 using ILGPUC.Backends;
 using ILGPUC.Compilers;
+using ILGPUC.Extensions;
 using ILGPUC.Roslyn.Analysis;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -37,10 +38,12 @@ namespace ILGPUC.Roslyn.Generation;
 sealed class MainKernelProvider : ICompiledKernelProvider
 {
     private readonly Dictionary<string, string> _compiledSources;
+    private readonly bool _strict;
 
-    private MainKernelProvider(Dictionary<string, string> compiledSources)
+    private MainKernelProvider(Dictionary<string, string> compiledSources, bool strict)
     {
         _compiledSources = compiledSources;
+        _strict = strict;
     }
 
     /// <summary>
@@ -59,6 +62,7 @@ sealed class MainKernelProvider : ICompiledKernelProvider
     /// </param>
     /// <param name="dump">IR dump settings; pass <see langword="default"/> to skip.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="buildSupplement">Explicit target-owned build-time emission, or null for built-ins.</param>
     /// <returns>A provider with real compiled kernel sources.</returns>
     internal static async Task<MainKernelProvider> CreateAsync(
         CSharpCompilation compilation,
@@ -68,6 +72,7 @@ sealed class MainKernelProvider : ICompiledKernelProvider
         ICompilerManager? compilerManager = null,
         bool parallel = false,
         IRDumpSettings dump = default,
+        IBuildKernelSupplement? buildSupplement = null,
         CancellationToken ct = default)
     {
         // Phase 1: Rewrite with stubs so the compilation is valid
@@ -100,6 +105,8 @@ sealed class MainKernelProvider : ICompiledKernelProvider
         {
             if (kernel.KernelMethod is null)
             {
+                if (buildSupplement is not null)
+                    throw new NotSupportedException($"{buildSupplement.Id}: inline kernel '{kernel.KernelName}' has no resolved method.");
                 // Inline kernels can't be resolved via reflection — use stubs
                 compiledSources[kernel.KernelName] =
                     stubProvider.GetCompiledKernelSource(kernel);
@@ -110,6 +117,8 @@ sealed class MainKernelProvider : ICompiledKernelProvider
             var method = ResolveMethod(tempAssembly, kernel.KernelMethod);
             if (method is null)
             {
+                if (buildSupplement is not null)
+                    throw new NotSupportedException($"{buildSupplement.Id}: cannot resolve '{kernel.KernelMethod}'.");
                 await Console.Error.WriteLineAsync(
                     $"Warning: Could not resolve method for kernel " +
                     $"'{kernel.KernelName}', using stub.");
@@ -128,6 +137,17 @@ sealed class MainKernelProvider : ICompiledKernelProvider
             var fieldAccessors = kernel.Parameters
                 .Select(p => LauncherStubGenerator.ExtractFieldAccessors(p.Type))
                 .ToArray();
+
+            if (buildSupplement is not null)
+            {
+                ct.ThrowIfCancellationRequested();
+                var launch = kernel.GetEntryPointLaunch();
+                compiledSources[kernel.KernelName] = buildSupplement.Generate(new BuildKernelRequest(
+                    method, kernel.KernelName, launch.IsGrouped, launch.HasKernelIndex, paramTypeNames), ct);
+                if (string.IsNullOrWhiteSpace(compiledSources[kernel.KernelName]))
+                    throw new InvalidOperationException($"{buildSupplement.Id}: no launcher emitted for {kernel.KernelName}.");
+                continue;
+            }
 
             // The launch must match the stub generator and call-site
             // rewriter so the generated Launch signature agrees with the
@@ -156,7 +176,7 @@ sealed class MainKernelProvider : ICompiledKernelProvider
             }
         }
 
-        return new MainKernelProvider(compiledSources);
+        return new MainKernelProvider(compiledSources, buildSupplement is not null);
     }
 
     /// <summary>
@@ -184,6 +204,8 @@ sealed class MainKernelProvider : ICompiledKernelProvider
         if (_compiledSources.TryGetValue(kernel.KernelName, out var source))
             return source;
 
+        if (_strict)
+            throw new InvalidOperationException($"External build emitted no artifact for {kernel.KernelName}.");
         // Fallback to stub if somehow missing
         return LauncherStubGenerator.GenerateStub(kernel);
     }

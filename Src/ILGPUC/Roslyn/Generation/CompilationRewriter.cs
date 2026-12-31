@@ -249,13 +249,17 @@ sealed class CompilationRewriter(ICompiledKernelProvider? kernelProvider = null)
     /// <param name="projectDir">
     /// Project root for computing relative paths. If null, file names are used.
     /// </param>
+    /// <param name="selectedAnalysis">An explicitly selected canonical analysis, or null to analyze all sites.</param>
+    /// <param name="replaceGeneratedOutputs">Replace owned output directories for an explicitly selected external profile.</param>
     /// <returns>The number of rewritten files (0 if no launch sites found).</returns>
     public int RewriteToDisk(
         CSharpCompilation compilation,
         string outputDir,
-        string? projectDir = null)
+        string? projectDir = null,
+        AnalysisResult? selectedAnalysis = null,
+        bool replaceGeneratedOutputs = false)
     {
-        var analysis = Analyze(compilation);
+        var analysis = selectedAnalysis ?? Analyze(compilation);
 
         if (analysis.AllKernels.Count == 0)
         {
@@ -315,6 +319,7 @@ sealed class CompilationRewriter(ICompiledKernelProvider? kernelProvider = null)
 
         // Write everything to disk
         var writer = new ManifestWriter(outputDir);
+        if (replaceGeneratedOutputs) writer.ClearGeneratedOutputs();
         writer.WriteAll(rewrittenFiles, generatedSources, projectDir);
 
         return rewrittenFiles.Count;

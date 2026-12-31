@@ -35,7 +35,8 @@ partial class Accelerator
         var compatible = new System.Collections.Generic.List<CompiledKernel>();
         Context.ForEachCompiledKernel(AcceleratorType, compiledKernel =>
         {
-            if (compiledKernel.AcceleratorType != Device.AcceleratorType)
+            if (compiledKernel.AcceleratorType != Device.AcceleratorType ||
+                compiledKernel.RequiredCapabilities.ProviderId != Device.ProviderId)
                 return;
 
             // Skip incompatible kernels instead of throwing
@@ -79,6 +80,13 @@ partial class Accelerator
     /// <returns>The loaded runtime kernel.</returns>
     public Kernel LoadCompiledKernel(CompiledKernel compiledKernel)
     {
+        ArgumentNullException.ThrowIfNull(compiledKernel);
+        VerifyNotDisposed();
+        if (AcceleratorType == AcceleratorType.External &&
+            (compiledKernel.AcceleratorType != AcceleratorType.External ||
+             compiledKernel.RequiredCapabilities.ProviderId != Device.ProviderId ||
+             !Device.Capabilities.IsCompatible(compiledKernel.RequiredCapabilities)))
+            throw new NotSupportedException("The compiled kernel belongs to an incompatible external provider.");
         var kernel = LoadKernel(compiledKernel);
         int autoGroupSize = EstimateGroupSize(
             kernel,

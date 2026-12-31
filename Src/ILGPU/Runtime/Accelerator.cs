@@ -53,8 +53,11 @@ public enum AcceleratorType : int
     Metal,
 
     /// <summary>
-    /// Represents the number of accelerator types.
+    /// Represents an external provider identified by Device.ProviderId.
     /// </summary>
+    External,
+
+    /// <summary>Represents the number of accelerator categories.</summary>
     NumAcceleratorTypes
 }
 

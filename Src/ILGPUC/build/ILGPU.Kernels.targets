@@ -15,7 +15,7 @@
        =================================================================== -->
 
   <PropertyGroup>
-    <ILGPUOutputDir>$(IntermediateOutputPath)ilgpu/</ILGPUOutputDir>
+    <ILGPUOutputDir Condition="'$(ILGPUOutputDir)' == ''">$(IntermediateOutputPath)ilgpu/</ILGPUOutputDir>
     <ILGPUManifest>$(ILGPUOutputDir)manifest.txt</ILGPUManifest>
     <ILGPUResponseFile>$(ILGPUOutputDir)args.rsp</ILGPUResponseFile>
 
@@ -94,10 +94,18 @@
        Runs after assembly references are resolved, before CoreCompile.
        Writes a response file, invokes the ILGPUC build command.
        ================================================================= -->
+  <!-- Property changes must invalidate generated launchers even when source files are unchanged. -->
+  <Target Name="ILGPUKernelBuildOptions" BeforeTargets="ILGPUKernelCompile">
+    <MakeDir Directories="$(ILGPUOutputDir)" />
+    <WriteLinesToFile File="$(ILGPUOutputDir)build-options.txt"
+      Lines="$(ILGPUBackend);$(ILGPUBackendOptions);$(ILGPUCompilationOptions);$(ILGPUCompile);$(ILGPUCompilerTool);$(ILGPUBuildSupplementAssembly);$(ILGPUBuildSupplementType);$(ILGPUBuildKernels)"
+      Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
   <Target Name="ILGPUKernelCompile"
           BeforeTargets="CoreCompile"
           DependsOnTargets="ResolveAssemblyReferences"
-          Inputs="@(Compile)"
+          Inputs="@(Compile);@(ReferencePath);$(ILGPUBuildSupplementAssembly);$(ILGPUCompilerInputs);$(MSBuildThisFileFullPath);$(ILGPUOutputDir)build-options.txt"
           Outputs="$(ILGPUManifest)">
 
     <!-- Ensure output dir exists -->
@@ -130,6 +138,12 @@
       <_ILGPURspLines Include="&quot;$(MSBuildProjectDirectory)&quot;" />
       <_ILGPURspLines Include="-b" />
       <_ILGPURspLines Include="@(_ILGPUBackendItem)" />
+      <_ILGPURspLines Include="--build-supplement-assembly" Condition="'$(ILGPUBuildSupplementAssembly)' != ''" />
+      <_ILGPURspLines Include="&quot;$(ILGPUBuildSupplementAssembly)&quot;" Condition="'$(ILGPUBuildSupplementAssembly)' != ''" />
+      <_ILGPURspLines Include="--build-supplement-type" Condition="'$(ILGPUBuildSupplementType)' != ''" />
+      <_ILGPURspLines Include="$(ILGPUBuildSupplementType)" Condition="'$(ILGPUBuildSupplementType)' != ''" />
+      <_ILGPURspLines Include="--build-kernel" Condition="'$(ILGPUBuildKernels)' != ''" />
+      <_ILGPURspLines Include="$(ILGPUBuildKernels)" Condition="'$(ILGPUBuildKernels)' != ''" />
       <_ILGPURspLines Include="--compile" Condition="'$(ILGPUCompile)' == 'true'" />
       <_ILGPURspLines Include="--rocm-compiler"
                       Condition="'$(ILGPUCompile)' == 'true' And '$(ILGPURocmCompiler)' != ''" />

@@ -22,6 +22,10 @@ public abstract record class AcceleratorCapabilities
     /// </summary>
     public abstract AcceleratorType AcceleratorType { get; }
 
+    /// <summary>Identifies the provider independently of the accelerator category.</summary>
+    public virtual string ProviderId => AcceleratorType.ToString();
+
+
     /// <summary>
     /// Returns true if the device (or kernel) supports the Float16 (Half) data type.
     /// </summary>

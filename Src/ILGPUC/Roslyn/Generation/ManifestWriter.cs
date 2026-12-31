@@ -25,6 +25,13 @@ sealed class ManifestWriter(string outputDir)
     private readonly string _rewrittenDir = Path.Combine(outputDir, "rewritten");
     private readonly string _generatedDir = Path.Combine(outputDir, "generated");
 
+    /// <summary>Clears only this writer's owned outputs after a new external profile has compiled successfully.</summary>
+    internal void ClearGeneratedOutputs()
+    {
+        if (Directory.Exists(_rewrittenDir)) Directory.Delete(_rewrittenDir, recursive: true);
+        if (Directory.Exists(_generatedDir)) Directory.Delete(_generatedDir, recursive: true);
+    }
+
     /// <summary>
     /// Writes all output files and the manifest.
     /// </summary>

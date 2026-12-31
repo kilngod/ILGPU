@@ -13,6 +13,7 @@ using ILGPU.Runtime;
 using ILGPUC.Backends;
 using ILGPUC.Compilers;
 using ILGPUC.IR;
+using ILGPUC.Extensions;
 using ILGPUC.Roslyn.Generation;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -187,6 +188,15 @@ sealed partial class Program
         /// </summary>
         readonly CompilationPropertiesOptions _compilationPropertiesOptions;
 
+        readonly Option<string?> _buildSupplementAssembly = new("--build-supplement-assembly")
+        { Description = "Trusted assembly containing an external build-time launcher supplement" };
+        readonly Option<string?> _buildSupplementType = new("--build-supplement-type")
+        { Description = "Full type name implementing IBuildKernelSupplement" };
+        readonly Option<string[]> _buildKernel = new("--build-kernel")
+        { Description = "Explicit fully qualified kernel methods to rewrite (repeatable)",
+          AllowMultipleArgumentsPerToken = true, DefaultValueFactory = static _ => [] };
+
+
         /// <summary>
         /// Maps each <see cref="BackendType"/> to its backend-specific options object.
         /// </summary>
@@ -221,6 +231,9 @@ sealed partial class Program
                 _dumpIRDirOption,
                 _printIROption,
                 _irFormatOption,
+                _buildSupplementAssembly,
+                _buildSupplementType,
+                _buildKernel,
             };
 
             _compilationPropertiesOptions = new(command);
@@ -321,7 +334,15 @@ sealed partial class Program
             var properties =
                 _compilationPropertiesOptions.GetProperties(parseResult);
             var backendTypes = parseResult.GetRequiredValue(_backendTypeOption);
-            var backends = backendTypes
+            string? supplementAssembly = parseResult.GetValue(_buildSupplementAssembly);
+            string? supplementType = parseResult.GetValue(_buildSupplementType);
+            if ((supplementAssembly is null) != (supplementType is null))
+                throw new ArgumentException("Specify both build supplement assembly and type.");
+            IBuildKernelSupplement? buildSupplement = supplementAssembly is null ? null :
+                BuildKernelSupplementLoader.Load(supplementAssembly, supplementType!);
+            if (buildSupplement is not null && parseResult.GetValue(_compileOption))
+                throw new NotSupportedException("External build supplements own artifact compilation; --compile selects built-in native compilers only.");
+            var backends = buildSupplement is not null ? Array.Empty<Backend>() : backendTypes
                 .SelectMany(bt => _backendOptions[bt]
                     .CreateBackends(properties, parseResult))
                 .ToArray();
@@ -362,6 +383,22 @@ sealed partial class Program
             // Analyze the compilation
             var compiler = new KernelCompiler(properties);
             var analysis = CompilationRewriter.Analyze(compilation);
+            var selectedMethods = parseResult.GetValue(_buildKernel) ?? [];
+            if (selectedMethods.Length > 0)
+            {
+                string? MethodName(ILGPUC.Roslyn.Analysis.KernelDescriptor k) => k.KernelMethod is { } m
+                    ? m.ContainingType.ToDisplayString() + "." + m.Name : null;
+                var requested = new HashSet<string>(selectedMethods, StringComparer.Ordinal);
+                foreach (string name in requested)
+                    if (!analysis.UniqueKernels.Any(k => MethodName(k) == name))
+                        throw new ArgumentException($"Selected kernel launch was not found: {name}");
+                if (analysis.DispatchKernels.Count != 0)
+                    throw new NotSupportedException("Explicit build-kernel selection does not admit open generic dispatch kernels.");
+                analysis = new AnalysisResult(
+                    analysis.AllKernels.Where(k => requested.Contains(MethodName(k) ?? "")).ToList(),
+                    analysis.UniqueKernels.Where(k => requested.Contains(MethodName(k) ?? "")).ToList(), []);
+            }
+
 
             if (analysis.AllKernels.Count == 0)
             {
@@ -377,7 +414,7 @@ sealed partial class Program
 
             Console.WriteLine(
                 $"ILGPU build: Found {analysis.UniqueKernels.Count} " +
-                $"unique kernel(s), compiling for {backends.Length} backend(s)...");
+                $"unique kernel(s), compiling for {buildSupplement?.Id ?? (backends.Length + " backend(s)")}...");
 
             // Resolve IR dump settings
             IRDumpPoint dumpPoints = IRDumpPoint.None;
@@ -402,13 +439,15 @@ sealed partial class Program
                         compilerManager,
                         parallel,
                         dump,
+                        buildSupplement,
                         ct)
                     .ConfigureAwait(false);
 
             // Rewrite to disk with real compiled kernel sources
             var realRewriter = new CompilationRewriter(provider);
             int rewrittenCount =
-                realRewriter.RewriteToDisk(compilation, outputDir, projectDir);
+                realRewriter.RewriteToDisk(compilation, outputDir, projectDir, analysis,
+                    replaceGeneratedOutputs: buildSupplement is not null || selectedMethods.Length > 0);
 
             // Also write ILGPUC registrar files into generated/
             var generatedDir = Path.Combine(outputDir, "generated");

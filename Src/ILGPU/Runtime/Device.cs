@@ -113,15 +113,34 @@ public interface IDeviceAcceleratorTypeInfo
 /// <summary>
 /// Represents a single device object.
 /// </summary>
-/// <param name="type">The accelerator type.</param>
-public abstract class Device(AcceleratorType type) : IDevice, IAcceleratorBuilder
+public abstract class Device : IDevice, IAcceleratorBuilder
 {
+    /// <summary>Constructs a built-in device description.</summary>
+    protected Device(AcceleratorType type)
+    {
+        if (!Enum.IsDefined(type) || type is AcceleratorType.External or AcceleratorType.NumAcceleratorTypes)
+            throw new ArgumentOutOfRangeException(nameof(type));
+        AcceleratorType = type;
+        ProviderId = type.ToString();
+    }
+
+    /// <summary>Constructs an external device with a stable namespaced provider identity.</summary>
+    protected Device(string providerId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
+        AcceleratorType = AcceleratorType.External;
+        ProviderId = providerId;
+    }
+
+    /// <summary>Stable provider identity; external providers share a category, not an identity.</summary>
+    public string ProviderId { get; }
+
     #region Properties
 
     /// <summary>
     /// Returns the type of the associated accelerator.
     /// </summary>
-    public AcceleratorType AcceleratorType { get; } = type;
+    public AcceleratorType AcceleratorType { get; }
 
     /// <summary>
     /// Returns the name of this device.
@@ -283,13 +302,16 @@ public abstract class Device(AcceleratorType type) : IDevice, IAcceleratorBuilde
     public override bool Equals(object? obj) =>
         obj is Device device &&
         device.AcceleratorType == AcceleratorType &&
+        device.ProviderId == ProviderId &&
         device.Name == Name;
 
     /// <summary>
     /// Returns the hash code of this device.
     /// </summary>
     /// <returns>The hash code of this device.</returns>
-    public override int GetHashCode() => (int)AcceleratorType;
+    public override int GetHashCode() => AcceleratorType == AcceleratorType.External
+        ? HashCode.Combine(AcceleratorType, ProviderId, Name)
+        : (int)AcceleratorType;
 
     /// <summary>
     /// Returns the string representation of this accelerator description.

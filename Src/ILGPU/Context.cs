@@ -212,7 +212,9 @@ public sealed partial class Context : DisposeBase
     public DeviceCollection<TDevice> GetDevices<TDevice>()
         where TDevice : Device, IDeviceAcceleratorTypeInfo =>
         _deviceMapping.TryGetValue(TDevice.AcceleratorType, out var devices)
-        ? new DeviceCollection<TDevice>(devices)
+        ? new DeviceCollection<TDevice>(TDevice.AcceleratorType == AcceleratorType.External
+            ? devices.FindAll(device => device is TDevice)
+            : devices)
         : new DeviceCollection<TDevice>([]);
 
     /// <summary>
@@ -287,6 +289,7 @@ public sealed partial class Context : DisposeBase
                 return sorted.Where(
                     d =>
                     d.AcceleratorType == toMatch.AcceleratorType &&
+                    d.ProviderId == toMatch.ProviderId &&
                     d.MemorySize == toMatch.MemorySize);
             }
             else

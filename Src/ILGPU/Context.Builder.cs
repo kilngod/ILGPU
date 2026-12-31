@@ -55,6 +55,17 @@ partial class Context
         /// <returns>The current builder instance.</returns>
         public Builder Default() => AllAccelerators();
 
+        /// <summary>Registers an explicitly supplied device, including external providers.</summary>
+        /// <param name="device">The device description to register.</param>
+        /// <returns>This builder.</returns>
+        public Builder RegisterDevice(Device device)
+        {
+            ArgumentNullException.ThrowIfNull(device);
+            DeviceRegistry.Register(device);
+            return this;
+        }
+
+
         /// <summary>
         /// Enables all supported accelerators.
         /// </summary>
